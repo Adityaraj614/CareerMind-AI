@@ -1,5 +1,5 @@
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi import UploadFile, File, Form
@@ -49,6 +49,8 @@ active_session_id = None
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SESSIONS_DIR = os.path.join(PROJECT_ROOT, "database", "sessions")
 SESSION_EXPIRY_HOURS = 2
+MAX_PDF_SIZE_BYTES = 20 * 1024 * 1024
+ALLOWED_PDF_CONTENT_TYPE = "application/pdf"
 
 SESSION_CACHE_FILES = {
     "summary": "summary.json",
@@ -110,6 +112,144 @@ def has_readable_text(items):
     return False
 
 
+def select_basic_generation_chunks(chunks):
+
+    if not chunks:
+        return []
+
+    target_count = 10
+    total_chunks = len(chunks)
+
+    if total_chunks <= target_count:
+        return chunks
+
+    selected_indices = []
+    seen_indices = set()
+
+    for position in range(target_count):
+
+        index = round(
+            position * (total_chunks - 1) / (target_count - 1)
+        )
+
+        if index in seen_indices:
+            continue
+
+        seen_indices.add(index)
+        selected_indices.append(index)
+
+    return [
+        chunks[index]
+        for index in selected_indices
+    ]
+
+
+def select_medium_generation_chunks(chunks):
+
+    if not chunks:
+        return []
+
+    target_count = 15
+    window_size = 5
+    total_chunks = len(chunks)
+
+    if total_chunks <= target_count:
+        return chunks
+
+    middle_start = max(
+        0,
+        (total_chunks // 2) - (window_size // 2)
+    )
+
+    candidate_indices = [
+        *range(0, window_size),
+        *range(middle_start, middle_start + window_size),
+        *range(total_chunks - window_size, total_chunks)
+    ]
+
+    selected_indices = []
+    seen_indices = set()
+
+    for index in candidate_indices:
+
+        if index < 0 or index >= total_chunks or index in seen_indices:
+            continue
+
+        seen_indices.add(index)
+        selected_indices.append(index)
+
+    selected_indices.sort()
+
+    return [
+        chunks[index]
+        for index in selected_indices
+    ]
+
+
+def select_high_generation_chunks(chunks):
+
+    if not chunks:
+        return []
+
+    target_count = 20
+    total_chunks = len(chunks)
+
+    if total_chunks <= target_count:
+        return chunks
+
+    sections = {}
+    section_order = []
+
+    for index, chunk in enumerate(chunks):
+
+        section = (
+            chunk.get("section") or f"unknown_section_{index}"
+            if isinstance(chunk, dict)
+            else f"unknown_section_{index}"
+        )
+
+        if section not in sections:
+            sections[section] = []
+            section_order.append(section)
+
+        sections[section].append(index)
+
+    seen_indices = set()
+
+    def add_index(index):
+
+        if len(seen_indices) >= target_count or index in seen_indices:
+            return
+
+        seen_indices.add(index)
+
+    for section in section_order:
+
+        if len(seen_indices) >= target_count:
+            break
+
+        section_indices = sections[section]
+        add_index(section_indices[0])
+
+    for section in section_order:
+
+        if len(seen_indices) >= target_count:
+            break
+
+        section_indices = sections[section]
+
+        if len(section_indices) <= 2:
+            continue
+
+        middle_index = section_indices[len(section_indices) // 2]
+        add_index(middle_index)
+
+    return [
+        chunks[index]
+        for index in sorted(seen_indices)
+    ]
+
+
 def cleanup_expired_sessions():
 
     if not os.path.exists(SESSIONS_DIR):
@@ -154,6 +294,21 @@ def get_session_path(session_id=None):
         return None
 
     return os.path.join(SESSIONS_DIR, target_session_id)
+
+
+def is_safe_session_path(session_path):
+
+    if not session_path:
+        return False
+
+    sessions_root = os.path.abspath(SESSIONS_DIR)
+
+    target_path = os.path.abspath(session_path)
+
+    try:
+        return os.path.commonpath([sessions_root, target_path]) == sessions_root
+    except ValueError:
+        return False
 
 
 def load_session_metadata(session_id):
@@ -511,7 +666,32 @@ async def upload_study_pdf(
 
     cleanup_expired_sessions()
 
-    upload_path = f"uploads/{file.filename}"
+    original_filename = file.filename or "document.pdf"
+
+    if file.content_type != ALLOWED_PDF_CONTENT_TYPE:
+
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "Only PDF files are supported."
+            }
+        )
+
+    file.file.seek(0, os.SEEK_END)
+    file_size = file.file.tell()
+    file.file.seek(0)
+
+    if file_size > MAX_PDF_SIZE_BYTES:
+
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "PDF exceeds maximum size of 20 MB."
+            }
+        )
+
+    generated_filename = f"{uuid.uuid4()}_{os.path.basename(original_filename)}"
+    upload_path = os.path.join("uploads", generated_filename)
 
     # Save PDF
 
@@ -557,7 +737,7 @@ async def upload_study_pdf(
 
         chunks = high_chunking(
             cleaned_text,
-            document_name=file.filename
+            document_name=original_filename
         )
 
         preview = chunks[0]["content"][:1000] if chunks else ""
@@ -632,7 +812,7 @@ async def upload_study_pdf(
 
     active_session_id = create_study_session(
         session_id=session_id,
-        filename=file.filename,
+        filename=original_filename,
         processing_mode=mode,
         chunk_count=len(chunks),
         strategy=strategy,
@@ -642,13 +822,15 @@ async def upload_study_pdf(
         faiss_index_path=faiss_index_path
     )
 
+    os.remove(upload_path)
+
     # Response
 
     return {
 
         "message": "PDF processed successfully",
 
-        "filename": file.filename,
+        "filename": original_filename,
 
         "chunk_count": len(chunks),
 
@@ -702,6 +884,53 @@ async def get_sessions():
 
     return {
         "sessions": get_all_session_metadata()
+    }
+
+
+@app.delete("/sessions/{session_id}")
+async def delete_session(session_id: str):
+
+    cleanup_expired_sessions()
+
+    if not is_valid_session_id(session_id):
+
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "Invalid session id"
+            }
+        )
+
+    session_path = get_session_path(session_id)
+
+    if not session_path or not is_safe_session_path(session_path):
+
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "Invalid session path"
+            }
+        )
+
+    if not os.path.isdir(session_path):
+
+        return JSONResponse(
+            status_code=404,
+            content={
+                "error": "Session not found"
+            }
+        )
+
+    shutil.rmtree(session_path)
+
+    global active_session_id
+
+    if active_session_id == session_id:
+        active_session_id = None
+
+    return {
+        "deleted": True,
+        "session_id": session_id
     }
 
 # =========================
@@ -810,7 +1039,8 @@ async def ask_question(request: Request):
     retrieved_chunks = search_similar_chunks(
         query=question,
         chunks=chunks,
-        index=index
+        index=index,
+        top_k=5
     )
 
     # =========================
@@ -853,10 +1083,18 @@ async def ask_question(request: Request):
     # GENERATE FINAL RESPONSE
     # =========================
 
-    final_answer = generate_rag_response(
-        question,
-        context
-    )
+    try:
+
+        final_answer = generate_rag_response(
+            question,
+            context
+        )
+
+    except Exception as e:
+
+        return {
+            "error": "Unable to generate response right now. Please try again."
+        }
 
     # =========================
     # SOURCE CITATIONS
@@ -911,6 +1149,7 @@ async def ask_question(request: Request):
             "content": final_answer
         }
     ])
+    chat_history = chat_history[-100:]
     save_chat_history(session_id, chat_history)
 
     # =========================
@@ -962,9 +1201,19 @@ async def generate_ai_summary(request: Request):
     # BUILD SUMMARY CONTEXT
     # =========================
 
+    metadata = load_session_metadata(session_id)
+    processing_mode = metadata.get("processing_mode") if metadata else None
+
+    if processing_mode == "basic":
+        generation_chunks = select_basic_generation_chunks(chunks)
+    elif processing_mode == "medium":
+        generation_chunks = select_medium_generation_chunks(chunks)
+    else:
+        generation_chunks = select_high_generation_chunks(chunks)
+
     summary_parts = []
 
-    for chunk in chunks[:10]:
+    for chunk in generation_chunks:
 
         # High Mode metadata chunk
 
@@ -988,7 +1237,15 @@ async def generate_ai_summary(request: Request):
     # GENERATE SUMMARY
     # =========================
 
-    summary = generate_summary(context)
+    try:
+
+        summary = generate_summary(context)
+
+    except Exception as e:
+
+        return {
+            "error": "Unable to generate summary right now. Please try again."
+        }
 
     save_cache(
         "summary",
@@ -1040,9 +1297,19 @@ async def generate_ai_exam_notes(request: Request):
             "error": "No document uploaded"
         }
 
+    metadata = load_session_metadata(session_id)
+    processing_mode = metadata.get("processing_mode") if metadata else None
+
+    if processing_mode == "basic":
+        generation_chunks = select_basic_generation_chunks(chunks)
+    elif processing_mode == "medium":
+        generation_chunks = select_medium_generation_chunks(chunks)
+    else:
+        generation_chunks = select_high_generation_chunks(chunks)
+
     note_parts = []
 
-    for chunk in chunks[:12]:
+    for chunk in generation_chunks:
 
         if isinstance(chunk, dict):
 
@@ -1056,7 +1323,15 @@ async def generate_ai_exam_notes(request: Request):
 
     context = "\n\n".join(note_parts)
 
-    raw_notes = generate_exam_notes(context)
+    try:
+
+        raw_notes = generate_exam_notes(context)
+
+    except Exception as e:
+
+        return {
+            "error": "Unable to generate exam notes right now. Please try again."
+        }
 
     try:
 
@@ -1125,9 +1400,19 @@ async def generate_ai_beginner_mode(request: Request):
             "error": "No document uploaded"
         }
 
+    metadata = load_session_metadata(session_id)
+    processing_mode = metadata.get("processing_mode") if metadata else None
+
+    if processing_mode == "basic":
+        generation_chunks = select_basic_generation_chunks(chunks)
+    elif processing_mode == "medium":
+        generation_chunks = select_medium_generation_chunks(chunks)
+    else:
+        generation_chunks = select_high_generation_chunks(chunks)
+
     learning_parts = []
 
-    for chunk in chunks[:10]:
+    for chunk in generation_chunks:
 
         if isinstance(chunk, dict):
 
@@ -1141,7 +1426,15 @@ async def generate_ai_beginner_mode(request: Request):
 
     context = "\n\n".join(learning_parts)
 
-    raw_guide = generate_beginner_mode(context)
+    try:
+
+        raw_guide = generate_beginner_mode(context)
+
+    except Exception as e:
+
+        return {
+            "error": "Unable to generate beginner guide right now. Please try again."
+        }
 
     try:
 

@@ -105,7 +105,7 @@ def search_similar_chunks(
     query,
     chunks,
     index,
-    top_k=3
+    top_k=5
 ):
 
     # Convert query into embedding

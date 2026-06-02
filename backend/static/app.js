@@ -116,6 +116,7 @@ const setStudyDocumentStateFromSession = ({
         sessionId: session_id || null
     };
 
+    updateActiveSessionBanner();
     updateModeButtons(processing_mode);
 };
 
@@ -154,6 +155,17 @@ const restoreStudySidebarState = () => {
             </span>
         `;
     }
+};
+
+const updateActiveSessionBanner = () => {
+
+    const activeSessionName =
+        document.querySelector(".active-session-info strong");
+
+    if (!activeSessionName) return;
+
+    activeSessionName.textContent =
+        studyDocumentState.documentName || "No document uploaded";
 };
 
 const setFeatureButtonsEnabled = enabled => {
@@ -251,6 +263,11 @@ const renderRecentSessions = sessions => {
 
     sessions.forEach(session => {
 
+        const item =
+            document.createElement("div");
+
+        item.className = "recent-session-item";
+
         const button =
             document.createElement("button");
 
@@ -261,12 +278,14 @@ const renderRecentSessions = sessions => {
         const title =
             document.createElement("span");
 
+        title.className = "session-title";
         title.textContent =
             session.filename || "Untitled document";
 
         const meta =
             document.createElement("small");
 
+        meta.className = "session-meta";
         meta.textContent = [
             session.processing_mode
                 ? session.processing_mode.toUpperCase()
@@ -276,23 +295,113 @@ const renderRecentSessions = sessions => {
 
         button.append(title, meta);
 
-        if (
-            button.dataset.sessionId === studyDocumentState.sessionId
-        ) {
-            const badge =
-                document.createElement("span");
+        const deleteButton =
+            document.createElement("button");
 
-            badge.className = "active-session-badge";
-            badge.textContent = "ACTIVE";
+        deleteButton.className = "session-delete-btn";
+        deleteButton.type = "button";
+        deleteButton.dataset.sessionId = session.session_id || "";
+        deleteButton.setAttribute(
+            "aria-label",
+            `Delete ${session.filename || "session"}`
+        );
+        deleteButton.innerHTML = `
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M8 6V4h8v2" />
+                <path d="M6 6l1 14h10l1-14" />
+                <path d="M10 11v5" />
+                <path d="M14 11v5" />
+            </svg>
+        `;
 
-            button.appendChild(badge);
-        }
-
-        list.appendChild(button);
+        item.append(button, deleteButton);
+        list.appendChild(item);
     });
 
     updateActiveSessionHighlight();
 };
+
+const updateRecentSessionEmptyState = () => {
+
+    const list =
+        document.getElementById("recentSessionsList");
+
+    if (!list || list.querySelector(".recent-session-item")) return;
+
+    const empty =
+        document.createElement("p");
+
+    empty.className = "recent-session-empty";
+    empty.textContent = "No recent sessions";
+
+    list.replaceChildren(empty);
+};
+
+const showDeleteSessionConfirmation = () =>
+    new Promise(resolve => {
+
+        const existingDialog =
+            document.querySelector(".session-delete-confirmation");
+
+        if (existingDialog) {
+            existingDialog.remove();
+        }
+
+        const overlay =
+            document.createElement("div");
+
+        overlay.className = "session-delete-confirmation";
+
+        const dialog =
+            document.createElement("div");
+
+        dialog.className = "session-delete-dialog";
+
+        const message =
+            document.createElement("p");
+
+        message.textContent = "Delete this session?";
+
+        const actions =
+            document.createElement("div");
+
+        actions.className = "session-delete-actions";
+
+        const deleteButton =
+            document.createElement("button");
+
+        deleteButton.className = "session-delete-confirm";
+        deleteButton.type = "button";
+        deleteButton.textContent = "Delete";
+
+        const cancelButton =
+            document.createElement("button");
+
+        cancelButton.className = "session-delete-cancel";
+        cancelButton.type = "button";
+        cancelButton.textContent = "Cancel";
+
+        const close = confirmed => {
+            overlay.remove();
+            resolve(confirmed);
+        };
+
+        deleteButton.addEventListener("click", () => close(true));
+        cancelButton.addEventListener("click", () => close(false));
+        overlay.addEventListener("click", event => {
+            if (event.target === overlay) {
+                close(false);
+            }
+        });
+
+        actions.append(deleteButton, cancelButton);
+        dialog.append(message, actions);
+        overlay.appendChild(dialog);
+        document.body.appendChild(overlay);
+
+        cancelButton.focus();
+    });
 
 const loadRecentSessions = async () => {
 
@@ -421,6 +530,41 @@ const resetStudyWorkspaceForNewChat = () => {
     renderDocumentWorkspace();
 };
 
+const resetStudyWorkspaceAfterDeletedSession = () => {
+
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+
+    studyDocumentState = {
+        documentName: "No document uploaded",
+        preview: "Upload a PDF to begin reading your extracted document content.",
+        insights: null,
+        sessionId: null
+    };
+
+    latestSummaryText = "";
+    selectedMode = "basic";
+
+    modeButtons.forEach(button => {
+
+        button.classList.toggle(
+            "active-mode",
+            button.dataset.mode === "basic"
+        );
+    });
+
+    setModeButtonsLocked(false);
+    resetChatWorkspaceForNewSession();
+    resetStudySidebarState();
+    clearActiveSessionHighlight();
+    setFeatureButtonsEnabled(false);
+
+    if (studyFileInput) {
+        studyFileInput.value = "";
+    }
+
+    renderDocumentWorkspace();
+};
+
 const loadStudySession = async sessionId => {
 
     if (!sessionId) return;
@@ -441,6 +585,13 @@ const loadStudySession = async sessionId => {
         if (!data.exists || !data.metadata) return;
 
         setStudyDocumentStateFromSession(data.metadata);
+        updateActiveSessionBanner();
+        updateActiveSessionHighlight();
+
+        if (activeWorkspace === "document") {
+            renderDocumentWorkspace();
+        }
+
         localStorage.setItem(
             SESSION_STORAGE_KEY,
             studyDocumentState.sessionId
@@ -451,7 +602,53 @@ const loadStudySession = async sessionId => {
         setFeatureButtonsEnabled(true);
         setModeButtonsLocked(true);
         updateActiveSessionHighlight();
-        renderDocumentWorkspace();
+
+    } catch (error) {
+
+        console.error(error);
+    }
+};
+
+const deleteStudySession = async deleteButton => {
+
+    const sessionId =
+        deleteButton.dataset.sessionId;
+
+    if (!sessionId) return;
+
+    const confirmed =
+        await showDeleteSessionConfirmation();
+
+    if (!confirmed) return;
+
+    try {
+
+        const response =
+            await fetch(`/sessions/${encodeURIComponent(sessionId)}`, {
+                method: "DELETE"
+            });
+
+        const data =
+            await response.json();
+
+        if (!response.ok || data.error) {
+            throw new Error(data.error || "Unable to delete session");
+        }
+
+        const wasActiveSession =
+            sessionId === studyDocumentState.sessionId;
+
+        deleteButton
+            .closest(".recent-session-item")
+            ?.remove();
+
+        updateRecentSessionEmptyState();
+
+        if (wasActiveSession) {
+            resetStudyWorkspaceAfterDeletedSession();
+        } else {
+            updateActiveSessionHighlight();
+        }
 
     } catch (error) {
 
@@ -499,11 +696,37 @@ document.addEventListener("click", event => {
 
 document.addEventListener("click", event => {
 
+    const deleteButton =
+        event.target.closest(".session-delete-btn");
+
+    if (!deleteButton) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    deleteStudySession(deleteButton);
+});
+
+document.addEventListener("click", event => {
+
     const sessionButton =
         event.target.closest(".session-btn");
 
     if (!sessionButton) return;
 
+    const sessionTitle =
+        sessionButton.querySelector(".session-title");
+
+    studyDocumentState = {
+        ...studyDocumentState,
+        documentName:
+            sessionTitle?.textContent ||
+            studyDocumentState.documentName,
+        sessionId: sessionButton.dataset.sessionId || null
+    };
+
+    updateActiveSessionBanner();
+    updateActiveSessionHighlight();
     loadStudySession(sessionButton.dataset.sessionId);
 });
 // ====================
