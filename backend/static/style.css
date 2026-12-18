@@ -1792,7 +1792,9 @@ body.study-page{
     padding-right: 210px;
 }
 
-.summary-workspace-mode .workspace-header{
+.summary-workspace-mode .workspace-header,
+.exam-workspace-mode .workspace-header,
+.beginner-workspace-mode .workspace-header{
     position: relative;
     padding-right: 230px;
 }
@@ -2669,7 +2671,9 @@ body.study-page{
     }
 
     .chat-workspace-mode .workspace-header,
-    .summary-workspace-mode .workspace-header{
+    .summary-workspace-mode .workspace-header,
+    .exam-workspace-mode .workspace-header,
+    .beginner-workspace-mode .workspace-header{
         padding-right: 30px;
     }
 

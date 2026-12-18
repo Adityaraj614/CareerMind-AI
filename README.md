@@ -1,163 +1,109 @@
-# 🧠 CareerMind AI
-### AI-Powered RAG-Based Study Assistant
-*Intelligent PDF learning through semantic retrieval and contextual AI interaction*
+# CareerMind AI
 
+**AI-Powered Document Learning & Study Workspace**
 
----
-
-## 📌 Overview
-
-CareerMind AI is a **Retrieval-Augmented Generation (RAG)** powered study assistant built for intelligent document understanding. It transforms static PDFs into an interactive AI-powered knowledge base — enabling semantic search, contextual Q&A, and dynamic AI chat grounded in your actual documents.
-
-> Built not just to ship an app, but to deeply understand how modern RAG systems, semantic retrieval pipelines, and AI-powered workflows are designed in real-world applications.
+CareerMind AI transforms uploaded PDFs into an interactive study workspace powered by Retrieval-Augmented Generation (RAG), FAISS semantic search, local Sentence-Transformer embeddings (`all-MiniLM-L6-v2`), and Groq LLMs.
 
 ---
 
-## ✨ Features
+## Features
 
-| Feature | Description |
-|---|---|
-| 📄 PDF Upload & Processing | Extract and clean text from uploaded PDFs |
-| ✂️ Multiple Chunking Strategies | Basic, Medium, and High chunking modes for comparison |
-| 🧠 Local Embedding Generation | Uses Sentence Transformers — no paid API required |
-| ⚡ FAISS Vector Storage | Fast, scalable semantic vector indexing |
-| 🔍 Semantic Retrieval | Retrieve contextually relevant chunks from documents |
-| 🤖 AI-Powered Responses | LLM responses grounded in retrieved document context |
-| 💬 Dynamic AI Chat Workspace | Dedicated chat interface separate from document view |
-| 📊 Processing Insights | Visualize pipeline metrics and chunk analytics |
+- **PDF Upload & Processing:** Validates PDF signature/size, extracts text with `pypdf`, cleans formatting, and persists session artifacts (`metadata.json`, `chunks.json`, `faiss.index`, `source.pdf`).
+- **Three Chunking Modes:**
+  - **Basic:** Fixed-size character chunking with configurable overlap.
+  - **Medium:** Paragraph- and bullet-aware chunking with section overlap and oversized-paragraph splitting.
+  - **High:** Heading- and subsection-aware semantic/topic-boundary chunking with metadata citations.
+- **Conversation-Aware RAG Chat:** Combines FAISS top-K semantic retrieval with recent conversation history so follow-up questions retain both dialogue and document context.
+- **Study Accelerators:** Generates cached **AI Summaries**, structured **Exam Notes** (topics, 3/5/long-mark questions, flashcards, checklist), and **Beginner Mode** guided explanations, with copy & text export.
+- **GPU Acceleration + CPU Fallback:** Automatically uses NVIDIA CUDA when available and falls back reliably to CPU.
+- **UUID Session Management:** Create, switch, reload, and delete isolated study sessions with automatic expiry cleanup.
 
 ---
 
-## 🧠 RAG Pipeline
+## Architecture
 
 ```
-PDF Upload
-    ↓
-Text Extraction (PyMuPDF)
-    ↓
-Text Cleaning
-    ↓
-Chunking (Basic / Medium / High)
-    ↓
-Embedding Generation (Sentence Transformers)
-    ↓
-FAISS Vector Storage
-    ↓
-Semantic Retrieval
-    ↓
-LLM Context Injection
-    ↓
-AI Response Generation (Groq / Gemini)
+PDF Upload -> pypdf Extraction -> Text Cleaning -> Chunking (Basic / Medium / High)
+    -> SentenceTransformer (all-MiniLM-L6-v2, GPU/CPU)
+    -> FAISS IndexFlatL2 + Local/Persistent Session Storage
+    -> Conversation-Aware Retrieval -> Groq LLM (llama-3.1-8b-instant) -> Grounded Response + Citations
+```
+
+### Project Structure
+
+```
+ai-document-chatbot/
+├── backend/
+│   ├── app.py                 # FastAPI application, routes, session lifecycle
+│   ├── config.py              # Environment-based configuration & logging
+│   ├── requirements.txt       # Points to root requirements.txt
+│   ├── ai/
+│   │   ├── llm.py             # Groq provider, conversation-aware RAG & structured prompts
+│   │   ├── rag.py             # PDF extraction, cleaning, embeddings (GPU/CPU), FAISS search
+│   │   ├── pdf_export.py      # ReportLab PDF exporter
+│   │   ├── notes.py           # Future notes workspace stub
+│   │   ├── resume_matcher.py  # Future resume matcher stub
+│   │   └── chunking/
+│   │       ├── basic_chunker.py
+│   │       ├── medium_chunker.py
+│   │       └── high_chunker.py
+│   ├── static/                # Frontend JS (app.js) and CSS (style.css)
+│   └── templates/             # Jinja2 templates (index, study, resume, notes)
+├── tests/                     # Automated pytest suite
+├── docs/
+│   ├── PROJECT_AUDIT.md       # Repository audit report
+│   └── DEPLOYMENT.md          # Production deployment guide
+├── .env.example               # Environment variable template
+├── requirements.txt           # Runtime dependencies
+└── requirements-dev.txt       # Runtime + test dependencies
 ```
 
 ---
 
-## 🛠️ Tech Stack
+## Local Setup
 
-**Frontend**
-- HTML, CSS, JavaScript
+### 1. Environment & Dependencies
 
-**Backend**
-- FastAPI (Python)
+Using your Conda environment (or Python >= 3.10 venv):
 
-**AI / ML**
-- Sentence Transformers — local embedding generation
-- FAISS — vector database
-- Groq / Gemini — LLM response generation
-
-**PDF Processing**
-- PyMuPDF (fitz)
-
----
-
-## ⚙️ Design Decisions
-
-### ✅ Local Embeddings (No Paid API)
-Embeddings are generated locally using Sentence Transformers to:
-- Eliminate API costs
-- Avoid token rate limits
-- Enable flexible experimentation with chunking strategies
-
-### ✅ Multiple Chunking Modes
-Three chunking levels allow direct comparison of retrieval quality:
-- **Basic** — larger chunks, broader context
-- **Medium** — balanced retrieval precision
-- **High** — fine-grained chunks, higher specificity
-
-### ✅ Dual Workspace Architecture
-Chat and document views are intentionally separated into:
-- **Document Workspace** — view, upload, and inspect PDFs
-- **AI Chat Workspace** — interact with document content via AI
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-```
-python >= 3.10
-pip
-```
-
-### Installation
 ```bash
-git clone https://github.com/your-username/careermind-ai.git
-cd careermind-ai
-pip install -r requirements.txt
+conda activate dl   # or your Python environment
+pip install -r requirements-dev.txt
 ```
 
-### Run
+### 2. Configure Environment Variables
+
 ```bash
-uvicorn main:app --reload
+cp .env.example .env
 ```
-Open `http://localhost:8000` in your browser.
+
+Edit `.env` and set your `GROQ_API_KEY`:
+
+```env
+GROQ_API_KEY=your_groq_api_key_here
+```
+
+### 3. Run Locally
+
+From the repository root:
+
+```bash
+uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000/study` in your browser.
+
+### 4. Run Automated Tests
+
+```bash
+pytest -v tests/
+```
 
 ---
 
-## 📚 Key Concepts Implemented
+## Current Module Status
 
-- Retrieval-Augmented Generation (RAG)
-- Semantic Search & Text Embeddings
-- Vector Databases (FAISS)
-- Chunking Strategies
-- Context Injection
-- AI-powered Document Understanding
+- **Study Workspace (`/study`):** Fully implemented (PDF upload, 3 chunking modes, conversation-aware RAG chat, summary, exam notes, beginner mode, session management, text export).
+- **Resume Analyzer (`/resume`) & Saved Notes (`/notes`):** UI templates and upload security are present; backend AI matching (`resume_matcher.py`) and saved notes database (`notes.py`) remain future roadmap modules.
 
----
-
-## 🗺️ Roadmap
-
-- [ ] Metadata-aware chunking
-- [ ] Semantic chunking
-- [ ] Hybrid retrieval (dense + sparse)
-- [ ] Source citation bubbles in chat
-- [ ] Conversation memory
-- [ ] OCR support for scanned PDFs
-- [ ] AI-generated summaries
-- [ ] Quiz generation from documents
-- [ ] Resume AI integration
-- [ ] Advanced RAG evaluation metrics
-
----
-
-## 🎯 Use Cases
-
-CareerMind AI can be extended into:
-- 📖 AI Study Assistant
-- 🔬 Research Paper Analyzer
-- 📝 AI Notes Generator
-- 🎓 Exam Preparation Tool
-- 🏢 Enterprise Knowledge Assistant
-- 💼 Resume & Career Guidance Platform
-
----
-
-## 👨‍💻 Developer
-
-**Aditya Kumar** — BTech CSE (AI Specialization) | AI/ML Enthusiast
-
-*Building practical AI systems through hands-on learning.*
-
----
-
-⭐ If you found this project useful, consider giving it a star!
+See [`docs/PROJECT_AUDIT.md`](docs/PROJECT_AUDIT.md) for the full audit and [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for production hosting instructions.

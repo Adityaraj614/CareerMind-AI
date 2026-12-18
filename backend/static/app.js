@@ -14,8 +14,35 @@ let studyDocumentState = {
 };
 const chatHistory = [];
 let latestSummaryText = "";
+let latestExamNotes = null;
+let latestBeginnerGuide = null;
+let isUploadingStudyPdf = false;
 const SESSION_STORAGE_KEY = "careermind_session_id";
 const NEW_CHAT_STORAGE_VALUE = "new_chat";
+
+const escapeHtml = value =>
+    String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+const parseJsonSafely = async response => {
+    const rawText = await response.text();
+    if (!rawText) {
+        return {};
+    }
+    try {
+        return JSON.parse(rawText);
+    } catch {
+        return {
+            error: response.ok
+                ? "Unexpected response from server."
+                : `Request failed with status ${response.status}.`
+        };
+    }
+};
 
 const getCachedStudyContent = async cacheName => {
 
@@ -136,9 +163,9 @@ const restoreStudySidebarState = () => {
     if (uploadBox) {
 
         uploadBox.innerHTML = `
-            <p class="upload-title">✓ ${studyDocumentState.documentName}</p>
+            <p class="upload-title">✓ ${escapeHtml(studyDocumentState.documentName)}</p>
             <p class="upload-subtext">
-                ${chunkLabel} processed successfully
+                ${escapeHtml(chunkLabel)} processed successfully
             </p>
         `;
     }
@@ -455,28 +482,23 @@ const restoreStudySession = async () => {
         const storedSessionId =
             localStorage.getItem(SESSION_STORAGE_KEY);
 
-        if (storedSessionId === NEW_CHAT_STORAGE_VALUE) return;
+        if (!storedSessionId || storedSessionId === NEW_CHAT_STORAGE_VALUE) return;
 
         const params =
-            new URLSearchParams();
-
-        if (storedSessionId) {
-
-            params.set("session_id", storedSessionId);
-        }
-
-        const metadataUrl =
-            params.toString()
-                ? `/session-metadata?${params.toString()}`
-                : "/session-metadata";
+            new URLSearchParams({
+                session_id: storedSessionId
+            });
 
         const response =
-            await fetch(metadataUrl);
+            await fetch(`/session-metadata?${params.toString()}`);
 
         const data =
-            await response.json();
+            await parseJsonSafely(response);
 
-        if (!data.exists || !data.metadata) return;
+        if (!response.ok || !data.exists || !data.metadata) {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+            return;
+        }
 
         setStudyDocumentStateFromSession(data.metadata);
         localStorage.setItem(
@@ -487,6 +509,7 @@ const restoreStudySession = async () => {
         await loadSessionChatHistory(studyDocumentState.sessionId);
         restoreStudySidebarState();
         setFeatureButtonsEnabled(true);
+        setModeButtonsLocked(true);
         updateActiveSessionHighlight();
 
     } catch (error) {
@@ -507,6 +530,8 @@ const resetStudyWorkspaceForNewChat = () => {
     };
 
     latestSummaryText = "";
+    latestExamNotes = null;
+    latestBeginnerGuide = null;
     selectedMode = "basic";
 
     modeButtons.forEach(button => {
@@ -542,6 +567,8 @@ const resetStudyWorkspaceAfterDeletedSession = () => {
     };
 
     latestSummaryText = "";
+    latestExamNotes = null;
+    latestBeginnerGuide = null;
     selectedMode = "basic";
 
     modeButtons.forEach(button => {
@@ -565,6 +592,26 @@ const resetStudyWorkspaceAfterDeletedSession = () => {
     renderDocumentWorkspace();
 };
 
+const renderActiveWorkspace = async () => {
+    if (activeWorkspace === "chat") {
+        renderChatWorkspace();
+        return;
+    }
+    if (activeWorkspace === "summary") {
+        await renderSummaryWorkspace();
+        return;
+    }
+    if (activeWorkspace === "exam") {
+        await renderExamWorkspace();
+        return;
+    }
+    if (activeWorkspace === "beginner") {
+        await renderBeginnerWorkspace();
+        return;
+    }
+    renderDocumentWorkspace();
+};
+
 const loadStudySession = async sessionId => {
 
     if (!sessionId) return;
@@ -580,17 +627,13 @@ const loadStudySession = async sessionId => {
             await fetch(`/session-metadata?${params.toString()}`);
 
         const data =
-            await response.json();
+            await parseJsonSafely(response);
 
-        if (!data.exists || !data.metadata) return;
+        if (!response.ok || !data.exists || !data.metadata) return;
 
         setStudyDocumentStateFromSession(data.metadata);
         updateActiveSessionBanner();
         updateActiveSessionHighlight();
-
-        if (activeWorkspace === "document") {
-            renderDocumentWorkspace();
-        }
 
         localStorage.setItem(
             SESSION_STORAGE_KEY,
@@ -602,6 +645,7 @@ const loadStudySession = async sessionId => {
         setFeatureButtonsEnabled(true);
         setModeButtonsLocked(true);
         updateActiveSessionHighlight();
+        await renderActiveWorkspace();
 
     } catch (error) {
 
@@ -739,6 +783,7 @@ const studyFileInput = document.getElementById("studyFileInput");
 if (studyUploadBox) {
 
     studyUploadBox.addEventListener("click", () => {
+        if (isUploadingStudyPdf) return;
         studyFileInput.click();
     });
 
@@ -746,7 +791,9 @@ if (studyUploadBox) {
 
         const file = studyFileInput.files[0];
 
-        if (!file) return;
+        if (!file || isUploadingStudyPdf) return;
+
+        isUploadingStudyPdf = true;
 
         // Loading State
 
@@ -772,13 +819,13 @@ if (studyUploadBox) {
                 body: formData
             });
 
-            const data = await response.json();
+            const data = await parseJsonSafely(response);
 
-            if (data.error) {
+            if (!response.ok || data.error) {
 
                 studyUploadBox.innerHTML = `
                     <p class="upload-title">Upload Failed</p>
-                    <p class="upload-subtext">${data.error}</p>
+                    <p class="upload-subtext">${escapeHtml(data.error || "Unable to process PDF")}</p>
                 `;
 
                 return;
@@ -801,6 +848,8 @@ if (studyUploadBox) {
             );
             resetChatWorkspaceForNewSession();
             latestSummaryText = "";
+            latestExamNotes = null;
+            latestBeginnerGuide = null;
             setFeatureButtonsEnabled(true);
             setModeButtonsLocked(true);
             await loadRecentSessions();
@@ -809,7 +858,7 @@ if (studyUploadBox) {
             // Update Upload Box
 
             studyUploadBox.innerHTML = `
-                <p class="upload-title">✓ ${data.filename}</p>
+                <p class="upload-title">✓ ${escapeHtml(data.filename)}</p>
                 <p class="upload-subtext">
                     ${data.chunk_count} ${data.chunk_count === 1 ? "chunk" : "chunks"} processed successfully
                 </p>
@@ -841,103 +890,7 @@ if (studyUploadBox) {
 
             }
 
-            // =========================
-            // DOCUMENT PREVIEW
-            // =========================
-
-            const previewCard = document.getElementById("documentPreviewCard");
-
-            if (previewCard) {
-
-                previewCard.innerHTML = `
-
-                    <h3>
-                        Extracted Document Preview
-                    </h3>
-
-                    <div id="documentPreview" class="preview-content">
-
-                        ${data.preview.replace(/\n/g, "<br>")}
-
-                    </div>
-
-                `;
-            }
-
-            // =========================
-            // PROCESSING INSIGHTS
-            // =========================
-
-            const insights =
-                document.getElementById("processingInsights");
-
-            if (insights) {
-
-                insights.innerHTML = `
-
-        <h3>
-            Processing Insights
-        </h3>
-
-        <div class="insight-grid">
-
-            <div class="insight-card">
-
-                <p class="insight-label">
-                    MODE
-                </p>
-
-                <span>
-                    ${data.mode.toUpperCase()}
-                </span>
-
-            </div>
-
-            <div class="insight-card">
-
-                <p class="insight-label">
-                    CHUNKS
-                </p>
-
-                <span>
-                    ${data.chunk_count}
-                </span>
-
-            </div>
-
-            <div class="insight-card">
-
-                <p class="insight-label">
-                    STRATEGY
-                </p>
-
-                <span>
-                    ${data.strategy}
-                </span>
-
-            </div>
-
-            <div class="insight-card">
-
-                <p class="insight-label">
-                    EMBEDDINGS
-                </p>
-
-                <span>
-                    ${data.embedding_dimension} dimensions
-                </span>
-
-            </div>
-
-        </div>
-
-    `;
-            }
-
-            if (activeWorkspace === "document") {
-
-                renderDocumentWorkspace();
-            }
+            renderDocumentWorkspace();
 
         } catch (error) {
 
@@ -947,6 +900,8 @@ if (studyUploadBox) {
             `;
 
             console.error(error);
+        } finally {
+            isUploadingStudyPdf = false;
         }
 
     });
@@ -991,10 +946,18 @@ if (resumeUploadBox) {
                 body: formData
             });
 
-            const data = await response.json();
+            const data = await parseJsonSafely(response);
+
+            if (!response.ok || data.error) {
+                resumeUploadBox.innerHTML = `
+                    <p class="upload-title">Upload Failed</p>
+                    <p class="upload-subtext">${escapeHtml(data.error || "Please try again")}</p>
+                `;
+                return;
+            }
 
             resumeUploadBox.innerHTML = `
-                <p class="upload-title">✓ ${data.filename}</p>
+                <p class="upload-title">✓ ${escapeHtml(data.filename)}</p>
                 <p class="upload-subtext">Resume uploaded successfully</p>
             `;
 
@@ -1411,7 +1374,7 @@ const renderDocumentWorkspace = () => {
 
     activeSessionInfo.innerHTML = `
         <span>ACTIVE SESSION</span>
-        <strong>${studyDocumentState.documentName}</strong>
+        <strong>${escapeHtml(studyDocumentState.documentName)}</strong>
     `;
 
     workspaceArea.appendChild(activeSessionInfo);
@@ -1643,6 +1606,8 @@ const renderSimpleWorkspace = ({
     title,
     description,
     contentId,
+    modeClass = "",
+    includeReturnButton = false,
     renderContent
 }) => {
 
@@ -1653,10 +1618,28 @@ const renderSimpleWorkspace = ({
         createWorkspaceShell({
             label,
             title,
-            description
+            description,
+            modeClass
         });
 
     if (!workspaceArea) return;
+
+    if (includeReturnButton) {
+        const returnButton =
+            document.createElement("button");
+
+        returnButton.className = "workspace-return-btn";
+        returnButton.type = "button";
+        returnButton.id = "returnToDocumentWorkspace";
+        returnButton.textContent = "← Document Workspace";
+
+        const header =
+            workspaceArea.querySelector(".workspace-header");
+
+        if (header) {
+            header.appendChild(returnButton);
+        }
+    }
 
     const content =
         document.createElement("section");
@@ -1745,18 +1728,18 @@ const renderSummaryWorkspace = async () => {
             });
 
         const data =
-            await response.json();
+            await parseJsonSafely(response);
 
         if (loadingState) {
 
             loadingState.remove();
         }
 
-        if (data.error) {
+        if (!response.ok || data.error) {
 
             renderErrorState(
                 summaryContent,
-                data.error,
+                data.error || "Unable to generate summary.",
                 "Summary unavailable"
             );
 
@@ -1791,28 +1774,9 @@ const renderExamWorkspace = async () => {
         description:
             "Organize high-priority revision material for study sessions.",
         contentId: "examContent",
+        modeClass: "exam-workspace-mode",
+        includeReturnButton: true
     });
-
-    const workspaceArea =
-        getWorkspaceArea();
-
-    if (!workspaceArea) return;
-
-    const returnButton =
-        document.createElement("button");
-
-    returnButton.className = "workspace-return-btn";
-    returnButton.type = "button";
-    returnButton.id = "returnToDocumentWorkspace";
-    returnButton.textContent = "← Document Workspace";
-
-    const header =
-        workspaceArea.querySelector(".workspace-header");
-
-    if (header) {
-
-        header.appendChild(returnButton);
-    }
 
     const examContent =
         document.getElementById("examContent");
@@ -1826,6 +1790,7 @@ const renderExamWorkspace = async () => {
 
         if (cachedData.exists) {
 
+            latestExamNotes = cachedData.notes;
             renderExamNotes(cachedData.notes);
 
             return;
@@ -1846,23 +1811,24 @@ const renderExamWorkspace = async () => {
             });
 
         const data =
-            await response.json();
+            await parseJsonSafely(response);
 
         if (loadingState) {
 
             loadingState.remove();
         }
 
-        if (data.error) {
+        if (!response.ok || data.error) {
 
             renderExamErrorState(
                 examContent,
-                data.error
+                data.error || "Unable to generate exam notes."
             );
 
             return;
         }
 
+        latestExamNotes = data.notes;
         renderExamNotes(data.notes);
 
     } catch (error) {
@@ -1887,17 +1853,14 @@ const renderBeginnerWorkspace = async () => {
         description:
             "Convert complex document ideas into simpler explanations.",
         contentId: "beginnerContent",
+        modeClass: "beginner-workspace-mode",
+        includeReturnButton: true
     });
 
     const beginnerContent =
         document.getElementById("beginnerContent");
 
     if (!beginnerContent) return;
-
-    renderBeginnerLearningSnapshot(
-        beginnerContent,
-        getFallbackBeginnerGuide()
-    );
 
     try {
 
@@ -1906,6 +1869,7 @@ const renderBeginnerWorkspace = async () => {
 
         if (cachedData.exists) {
 
+            latestBeginnerGuide = cachedData.guide;
             renderBeginnerContent(cachedData.guide);
 
             return;
@@ -1926,30 +1890,35 @@ const renderBeginnerWorkspace = async () => {
             });
 
         const data =
-            await response.json();
+            await parseJsonSafely(response);
 
         if (loadingState) {
 
             loadingState.remove();
         }
 
-        if (data.error) {
+        if (!response.ok || data.error) {
 
-            renderBeginnerContent(
-                getFallbackBeginnerGuide()
+            renderErrorState(
+                beginnerContent,
+                data.error || "Unable to generate beginner guide.",
+                "Beginner guide unavailable"
             );
 
             return;
         }
 
+        latestBeginnerGuide = data.guide;
         renderBeginnerContent(data.guide);
 
     } catch (error) {
 
         removeWorkspaceNode("beginnerLoadingState");
 
-        renderBeginnerContent(
-            getFallbackBeginnerGuide()
+        renderErrorState(
+            beginnerContent,
+            "Failed to generate beginner guide.",
+            "Beginner guide unavailable"
         );
 
         console.error(error);
@@ -2004,6 +1973,79 @@ document.addEventListener("click", event => {
     renderDocumentWorkspace();
 });
 
+const copyTextWithFeedback = async (button, text) => {
+    const trimmed = String(text || "").trim();
+    if (!trimmed) return;
+    try {
+        await navigator.clipboard.writeText(trimmed);
+        const originalText = button.textContent;
+        button.textContent = "Copied";
+        window.setTimeout(() => {
+            button.textContent = originalText;
+        }, 1600);
+    } catch (error) {
+        console.error(error);
+    }
+};
+
+const downloadTextFile = (filename, content) => {
+    const text = String(content || "").trim();
+    if (!text) return;
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+};
+
+const formatExamNotesAsText = notes => {
+    if (!notes) return "";
+    const lines = [`Exam Notes: ${studyDocumentState.documentName || "Study Material"}`, ""];
+    (notes.important_topics || []).forEach((topic, idx) => {
+        lines.push(`${idx + 1}. ${topic.title || "Topic"}`);
+        if (topic.explanation) lines.push(`   ${topic.explanation}`);
+        (topic.points || []).forEach(p => lines.push(`   - ${p}`));
+        if (topic.example) lines.push(`   Example: ${topic.example}`);
+        lines.push("");
+    });
+    const pq = notes.practice_questions || {};
+    [["3-Mark Questions", pq.three_mark], ["5-Mark Questions", pq.five_mark], ["Long Questions", pq.long]]
+        .forEach(([label, items]) => {
+            if (Array.isArray(items) && items.length) {
+                lines.push(label);
+                items.forEach(q => lines.push(`- ${q}`));
+                lines.push("");
+            }
+        });
+    if (Array.isArray(notes.key_concepts) && notes.key_concepts.length) {
+        lines.push("Key Concepts");
+        notes.key_concepts.forEach(c => lines.push(`- ${c.term || ""}: ${c.definition || ""}`));
+    }
+    return lines.join("\n").trim();
+};
+
+const formatBeginnerGuideAsText = guide => {
+    if (!guide) return "";
+    const lines = [`Beginner Guide: ${guide.topic || studyDocumentState.documentName || "Study Material"}`, ""];
+    const expl = guide.simplified_explanation || {};
+    lines.push(expl.title || "Simplified Explanation");
+    (expl.paragraphs || []).forEach(p => lines.push(p, ""));
+    if (expl.analogy) lines.push(`Analogy: ${expl.analogy}`, "");
+    lines.push("How It Works");
+    (guide.how_it_works || []).forEach((step, idx) => {
+        lines.push(`${step.label || `Step ${idx + 1}`}: ${step.title || ""} - ${step.description || ""}`);
+    });
+    lines.push("", "Examples");
+    (guide.examples || []).forEach(ex => lines.push(`- ${ex.title || ""}: ${ex.description || ""}`));
+    lines.push("", "Quick Takeaways");
+    (guide.takeaways || []).forEach(t => lines.push(`- ${t}`));
+    lines.push("", "What You Learned");
+    (guide.learned || []).forEach(l => lines.push(`✓ ${l}`));
+    return lines.join("\n").trim();
+};
+
 document.addEventListener("click", async event => {
 
     const actionButton =
@@ -2029,6 +2071,36 @@ document.addEventListener("click", async event => {
     if (action === "export") {
 
         exportSummaryNotes();
+        return;
+    }
+
+    if (action === "copy-exam") {
+        await copyTextWithFeedback(actionButton, formatExamNotesAsText(latestExamNotes));
+        return;
+    }
+
+    if (action === "export-exam") {
+        const safeName = (studyDocumentState.documentName || "exam-notes")
+            .replace(/\.[^/.]+$/, "")
+            .replace(/[^a-z0-9-_]+/gi, "-")
+            .replace(/^-+|-+$/g, "")
+            .toLowerCase() || "exam-notes";
+        downloadTextFile(`${safeName}-exam-notes.txt`, formatExamNotesAsText(latestExamNotes));
+        return;
+    }
+
+    if (action === "copy-beginner") {
+        await copyTextWithFeedback(actionButton, formatBeginnerGuideAsText(latestBeginnerGuide));
+        return;
+    }
+
+    if (action === "export-beginner") {
+        const safeName = (studyDocumentState.documentName || "beginner-guide")
+            .replace(/\.[^/.]+$/, "")
+            .replace(/[^a-z0-9-_]+/gi, "-")
+            .replace(/^-+|-+$/g, "")
+            .toLowerCase() || "beginner-guide";
+        downloadTextFile(`${safeName}-beginner-guide.txt`, formatBeginnerGuideAsText(latestBeginnerGuide));
     }
 });
 
@@ -3132,6 +3204,9 @@ const renderExamChecklist = checklist => {
 
         checkbox.type = "checkbox";
         checkbox.checked = Boolean(item.completed);
+        checkbox.addEventListener("change", () => {
+            row.classList.toggle("completed", checkbox.checked);
+        });
 
         const text =
             document.createElement("span");
@@ -3165,6 +3240,21 @@ const renderExamNotes = notes => {
         revisionNotes
     );
 
+    const actionArea = document.createElement("section");
+    actionArea.className = "summary-actions";
+
+    [
+        ["Copy Exam Notes", "copy-exam"],
+        ["Export Exam Notes", "export-exam"]
+    ].forEach(([label, action]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "summary-action-btn";
+        button.dataset.summaryAction = action;
+        button.textContent = label;
+        actionArea.appendChild(button);
+    });
+
     examContent.append(
         renderExamTopics(
             revisionNotes.important_topics || []
@@ -3177,7 +3267,8 @@ const renderExamNotes = notes => {
         ),
         renderExamChecklist(
             revisionNotes.revision_checklist || []
-        )
+        ),
+        actionArea
     );
 };
 
@@ -3606,6 +3697,21 @@ const renderBeginnerContent = guide => {
             learningGuide
         );
 
+    const actionArea = document.createElement("section");
+    actionArea.className = "summary-actions";
+
+    [
+        ["Copy Guide", "copy-beginner"],
+        ["Export Guide", "export-beginner"]
+    ].forEach(([label, action]) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "summary-action-btn";
+        button.dataset.summaryAction = action;
+        button.textContent = label;
+        actionArea.appendChild(button);
+    });
+
     beginnerContent.replaceChildren(
         snapshot,
         renderSimplifiedExplanation(learningGuide),
@@ -3620,7 +3726,8 @@ const renderBeginnerContent = guide => {
         ),
         renderWhatYouLearned(
             learningGuide.learned || []
-        )
+        ),
+        actionArea
     );
 };
 
@@ -3645,12 +3752,23 @@ const handleAskQuestion = async () => {
 
         if (!chatMessages) return;
 
+        const askButton =
+            document.getElementById("askButton");
+
+        if (askButton?.disabled) return;
+
+        if (askButton) {
+            askButton.disabled = true;
+        }
+
         hideWorkspacePlaceholder();
 
         renderChatMessage({
             role: "user",
             content: query
         });
+
+        questionInput.value = "";
 
         renderLoadingState(
             chatMessages,
@@ -3683,17 +3801,15 @@ const handleAskQuestion = async () => {
                 }
             );
 
-            const data = await response.json();
-
-            questionInput.value = "";
+            const data = await parseJsonSafely(response);
 
             removeWorkspaceNode("chatLoadingState");
 
-            if (data.error) {
+            if (!response.ok || data.error) {
 
                 renderErrorState(
                     chatMessages,
-                    data.error,
+                    data.error || "Unable to retrieve response.",
                     "AI response unavailable"
                 );
 
@@ -3721,6 +3837,10 @@ const handleAskQuestion = async () => {
             );
 
             console.error(error);
+        } finally {
+            if (askButton) {
+                askButton.disabled = false;
+            }
         }
 
 };
@@ -3749,11 +3869,13 @@ document.addEventListener("keydown", event => {
 });
 
 const initializeStudyWorkspace = async () => {
+    if (!document.querySelector(".study-layout")) return;
 
     setFeatureButtonsEnabled(false);
     setModeButtonsLocked(false);
     clearActiveSessionHighlight();
     await loadRecentSessions();
+    await restoreStudySession();
 
     renderDocumentWorkspace();
 };
