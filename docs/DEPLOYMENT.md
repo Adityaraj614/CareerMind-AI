@@ -32,14 +32,20 @@ Create `.env` (or configure secrets in your hosting provider's dashboard) from [
 | Variable | Required | Production Example | Description |
 |---|---|---|---|
 | `APP_ENV` | Yes | `production` | Sets production defaults (`SESSION_EXPIRY_HOURS=24`, stricter CORS). |
-| `GROQ_API_KEY` | Yes | `gsk_...` | Groq API key (never hardcode or commit). |
-| `GROQ_MODEL` | No | `llama-3.1-8b-instant` | Primary Groq model ID. |
-| `GROQ_FALLBACK_MODEL` | No | `llama-3.3-70b-versatile` | Optional fallback model on transient rate-limit/API failures. |
+| `AI_PROVIDER` | No | `groq` | Active shared AI provider adapter (`groq` default). |
+| `AI_MODEL` | No | `llama-3.1-8b-instant` | Default model ID passed to the active AI provider. |
+| `AI_FALLBACK_MODEL` | No | `llama-3.3-70b-versatile` | Optional fallback model on transient rate-limit/API failures. |
+| `AI_TIMEOUT_SECONDS` | No | `30` | Request timeout in seconds for LLM calls. |
+| `AI_MAX_TOKENS` | No | `1400` | Default max output tokens per LLM completion. |
+| `GROQ_API_KEY` | Yes | `gsk_...` | Groq API key when `AI_PROVIDER=groq` (never hardcode or commit). |
+| `GROQ_MODEL` | No | `llama-3.1-8b-instant` | Legacy alias for `AI_MODEL` when using Groq. |
+| `GROQ_FALLBACK_MODEL` | No | `llama-3.3-70b-versatile` | Legacy alias for `AI_FALLBACK_MODEL`. |
 | `EMBEDDING_DEVICE` | No | `cpu` (or `auto`) | Use `cpu` on CPU-only servers, `auto` for GPU hosts. |
-| `STORAGE_DIR` | Yes | `/var/data/careermind` | Root directory on mounted persistent volume. |
+| `STORAGE_DIR` | Yes | `/var/data/careermind` | Root directory on mounted persistent volume (defaults to `./data`). |
 | `SESSIONS_DIR` | No | `/var/data/careermind/sessions` | Overrides session directory (defaults to `$STORAGE_DIR/sessions`). |
-| `UPLOADS_DIR` | No | `/var/data/careermind/uploads` | Temporary upload staging directory. |
-| `EXPORTS_DIR` | No | `/var/data/careermind/exports` | Generated PDF export directory. |
+| `UPLOADS_DIR` | No | `/var/data/careermind/uploads` | Temporary upload staging directory (defaults to `$STORAGE_DIR/uploads`). |
+| `INDEXES_DIR` | No | `/var/data/careermind/indexes` | Index storage directory (defaults to `$STORAGE_DIR/indexes`). |
+| `EXPORTS_DIR` | No | `/var/data/careermind/exports` | Generated PDF export directory (defaults to `$STORAGE_DIR/exports`). |
 | `SESSION_EXPIRY_HOURS` | No | `24` | Auto-cleanup window for inactive sessions. |
 | `MAX_PDF_SIZE_MB` | No | `20` | Maximum allowed PDF upload size. |
 | `CORS_ORIGINS` | No | `https://your-domain.com` | Comma-separated allowed origins (leave empty if same-origin). |

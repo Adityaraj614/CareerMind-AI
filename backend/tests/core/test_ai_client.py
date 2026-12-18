@@ -66,3 +66,21 @@ def test_groq_provider_missing_api_key_raises_error():
     assert provider.is_configured() is False
     with pytest.raises(LLMProviderError, match="GROQ_API_KEY"):
         provider.generate(LLMRequest(messages=[LLMMessage(role="user", content="hi")]))
+
+
+def test_ai_client_lazy_provider_factory_registration():
+    created = []
+
+    def factory():
+        inst = StubProvider("custom-provider", "Hello from lazy factory")
+        created.append(inst)
+        return inst
+
+    client = AIClient(default_provider="custom-provider")
+    client.register_factory("custom-provider", factory)
+    assert created == []
+
+    output = client.generate_text([LLMMessage(role="user", content="Ping")])
+    assert output == "Hello from lazy factory"
+    assert len(created) == 1
+

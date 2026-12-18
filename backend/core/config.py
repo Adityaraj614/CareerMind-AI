@@ -50,10 +50,14 @@ class Settings:
 
     backend_dir: Path
     project_root: Path
+    frontend_dir: Path
+    templates_dir: Path
+    static_dir: Path
     storage_backend: str
     storage_dir: Path
     sessions_dir: Path
     uploads_dir: Path
+    indexes_dir: Path
     exports_dir: Path
 
     session_expiry_hours: int
@@ -88,10 +92,15 @@ def load_settings() -> Settings:
     """Build a Settings instance from the current environment."""
     app_env = os.getenv("APP_ENV", "development").strip().lower()
     is_production = app_env == "production"
-    storage_dir = Path(os.getenv("STORAGE_DIR", str(PROJECT_ROOT / "database"))).resolve()
+    frontend_dir = Path(os.getenv("FRONTEND_DIR", str(PROJECT_ROOT / "frontend"))).resolve()
+    templates_dir = Path(os.getenv("TEMPLATES_DIR", str(frontend_dir / "templates"))).resolve()
+    static_dir = Path(os.getenv("STATIC_DIR", str(frontend_dir / "static"))).resolve()
+
+    storage_dir = Path(os.getenv("STORAGE_DIR", str(PROJECT_ROOT / "data"))).resolve()
     sessions_dir = Path(os.getenv("SESSIONS_DIR", str(storage_dir / "sessions"))).resolve()
-    uploads_dir = Path(os.getenv("UPLOADS_DIR", str(BACKEND_DIR / "uploads"))).resolve()
-    exports_dir = Path(os.getenv("EXPORTS_DIR", str(PROJECT_ROOT / "exports"))).resolve()
+    uploads_dir = Path(os.getenv("UPLOADS_DIR", str(storage_dir / "uploads"))).resolve()
+    indexes_dir = Path(os.getenv("INDEXES_DIR", str(storage_dir / "indexes"))).resolve()
+    exports_dir = Path(os.getenv("EXPORTS_DIR", str(storage_dir / "exports"))).resolve()
 
     default_cors = [] if is_production else ["http://localhost:8000", "http://127.0.0.1:8000"]
     max_pdf_size_mb = _get_int_env("MAX_PDF_SIZE_MB", 20, minimum=1)
@@ -107,10 +116,14 @@ def load_settings() -> Settings:
         log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper(),
         backend_dir=BACKEND_DIR,
         project_root=PROJECT_ROOT,
+        frontend_dir=frontend_dir,
+        templates_dir=templates_dir,
+        static_dir=static_dir,
         storage_backend=os.getenv("STORAGE_BACKEND", "filesystem").strip().lower(),
         storage_dir=storage_dir,
         sessions_dir=sessions_dir,
         uploads_dir=uploads_dir,
+        indexes_dir=indexes_dir,
         exports_dir=exports_dir,
         session_expiry_hours=_get_int_env("SESSION_EXPIRY_HOURS", 24 if is_production else 2, minimum=1),
         max_pdf_size_mb=max_pdf_size_mb,
@@ -147,4 +160,5 @@ def ensure_storage_dirs(cfg: Settings | None = None) -> None:
     active = cfg or settings
     active.sessions_dir.mkdir(parents=True, exist_ok=True)
     active.uploads_dir.mkdir(parents=True, exist_ok=True)
+    active.indexes_dir.mkdir(parents=True, exist_ok=True)
     active.exports_dir.mkdir(parents=True, exist_ok=True)

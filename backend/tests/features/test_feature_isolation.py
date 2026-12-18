@@ -4,6 +4,7 @@ import sys
 from fastapi.testclient import TestClient
 
 from app import create_app
+from core.config import settings
 from features.notes.router import get_notes_service
 from features.notes.service import NotesService
 from features.resume.router import get_resume_service
@@ -36,6 +37,21 @@ def test_frontend_pages_health_resume_and_notes_endpoints(tmp_path, sample_pdf_b
         for route in ["/", "/study", "/resume", "/notes"]:
             resp = client.get(route)
             assert resp.status_code == 200
+            assert "/static/css/style.css" in resp.text
+            assert "/static/js/app.js" in resp.text
+
+        css_resp = client.get("/static/css/style.css")
+        assert css_resp.status_code == 200
+        assert "text/css" in css_resp.headers.get("content-type", "")
+
+        js_resp = client.get("/static/js/app.js")
+        assert js_resp.status_code == 200
+        assert "javascript" in js_resp.headers.get("content-type", "")
+
+        assert settings.frontend_dir.name == "frontend"
+        assert settings.templates_dir.is_dir()
+        assert settings.static_dir.is_dir()
+        assert settings.storage_dir.name == "data"
 
         # Resume upload validation + path traversal sanitization
         bad_resume = client.post(

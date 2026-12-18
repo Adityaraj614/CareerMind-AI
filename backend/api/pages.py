@@ -8,7 +8,7 @@ from core.config import settings
 from shared.schemas import HealthResponse
 
 router = APIRouter(tags=["Pages & Health"])
-templates = Jinja2Templates(directory=str(settings.backend_dir / "templates"))
+templates = Jinja2Templates(directory=str(settings.templates_dir))
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -29,14 +29,14 @@ async def home(request: Request):
 
 @router.get("/study", response_class=HTMLResponse)
 async def study(request: Request):
-    return templates.TemplateResponse(request=request, name="study.html")
+    return templates.TemplateResponse(request=request, name="pages/study.html")
 
 
 @router.get("/resume", response_class=HTMLResponse)
 async def resume(request: Request):
-    return templates.TemplateResponse(request=request, name="resume.html")
+    return templates.TemplateResponse(request=request, name="pages/resume.html")
 
 
 @router.get("/notes", response_class=HTMLResponse)
 async def notes(request: Request):
-    return templates.TemplateResponse(request=request, name="notes.html")
+    return templates.TemplateResponse(request=request, name="pages/notes.html")

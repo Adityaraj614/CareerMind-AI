@@ -70,7 +70,7 @@ def create_app() -> FastAPI:
 
     application.mount(
         "/static",
-        StaticFiles(directory=str(settings.backend_dir / "static")),
+        StaticFiles(directory=str(settings.static_dir)),
         name="static",
     )
     application.include_router(api_router)

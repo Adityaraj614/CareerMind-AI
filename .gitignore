@@ -208,5 +208,10 @@ __marimo__/
 
 .vscode/
 database/
+data/uploads/*
+data/sessions/*
+data/indexes/*
+data/exports/*
+!data/**/.gitkeep
 **pycache**/
 *.pyc
