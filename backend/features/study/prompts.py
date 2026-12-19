@@ -2,20 +2,27 @@ from core.ai.prompts import PromptTemplate
 from core.ai.types import AITaskConfig
 
 RAG_TASK_CONFIG = AITaskConfig(temperature=0.3, json_mode=False)
-SUMMARY_TASK_CONFIG = AITaskConfig(temperature=0.4, json_mode=False)
+SUMMARY_TASK_CONFIG = AITaskConfig(temperature=0.35, json_mode=False)
+SECTION_SYNTHESIS_TASK_CONFIG = AITaskConfig(temperature=0.25, json_mode=False)
 EXAM_NOTES_TASK_CONFIG = AITaskConfig(temperature=0.25, json_mode=True)
 BEGINNER_MODE_TASK_CONFIG = AITaskConfig(temperature=0.35, json_mode=True)
 
 RAG_PROMPT = PromptTemplate(
     name="study_rag",
     system_prompt=(
-        "You are CareerMind AI Study Assistant.\n"
+        "You are CareerMind AI Study Assistant, a university-level academic tutor.\n"
         "Answer the user's question ONLY using the provided DOCUMENT CONTEXT.\n"
         "If the user asks a follow-up question referencing earlier turns in the conversation "
-        "(such as 'explain that', 'give an example', or 'elaborate on the second point'), "
+        "(such as 'explain that', 'give an example', 'compare them', or 'elaborate on the second point'), "
         "use the conversation history to understand what they are referring to, while grounding "
-        "all factual answers strictly in the DOCUMENT CONTEXT.\n"
-        'If the answer is not found in the DOCUMENT CONTEXT, reply exactly:\n'
+        "all factual claims strictly in the DOCUMENT CONTEXT.\n\n"
+        "Response Guidelines:\n"
+        "- Answer the user's core question clearly first.\n"
+        "- Structure longer explanations with concise Markdown headings (## or ###) and bullet or numbered lists.\n"
+        "- Explain concepts clearly, highlight key terms in **bold**, and include document-grounded examples when useful.\n"
+        "- Use Markdown tables (| Column | Column |) whenever comparing methods, concepts, properties, or trade-offs.\n"
+        "- Avoid unnecessary fluff or repetition; never invent facts or cite sections absent from DOCUMENT CONTEXT.\n"
+        '- If the answer is not supported by the DOCUMENT CONTEXT, clearly state:\n'
         '"Answer not found in uploaded document."'
     ),
     user_template=(
@@ -33,22 +40,47 @@ RAG_PROMPT = PromptTemplate(
     ),
 )
 
+SECTION_SYNTHESIS_PROMPT = PromptTemplate(
+    name="study_section_synthesis",
+    system_prompt=(
+        "You are CareerMind AI Study Assistant.\n"
+        "Condense a segment of a larger study document into faithful, information-dense study notes.\n"
+        "Preserve every key topic, definition, mechanism, distinction, formula/process, example, and section heading "
+        "present in the segment without inventing outside facts."
+    ),
+    user_template="""Extract comprehensive, structured study notes for this section batch ({part_label}) so no major concept is lost before final synthesis.
+
+Requirements:
+- Keep all important headings, terminology, definitions, and relationships present in this segment.
+- Preserve examples and notable distinctions or comparisons.
+- Do not pad with filler commentary.
+- Ground every point strictly in the provided text.
+
+=========================
+DOCUMENT SEGMENT ({part_label})
+=========================
+
+{context}
+
+=========================
+STRUCTURED SEGMENT NOTES
+=========================""",
+)
+
 SUMMARY_PROMPT = PromptTemplate(
     name="study_summary",
-    user_template="""You are an AI Study Assistant.
+    user_template="""You are a university-level AI Study Assistant.
 
-Analyze the provided study material and generate a clear,
-well-structured summary.
+Analyze the provided study material and generate a clear, thorough, well-structured Markdown summary.
 
-Keep the summary concise and readable.
-Use paragraphs or bullet points when appropriate.
 Requirements:
-- Focus on the most important concepts
-- Keep explanations concise but meaningful
-- Preserve important terminology
-- Organize information logically
-- Avoid unnecessary repetition
-- Ground every claim in the provided material
+- Capture all important topics and themes without omitting major sections.
+- Start with a concise high-level overview of the material's purpose and scope.
+- Organize the body with logical Markdown headings (## and ###), clear explanations, and focused bullet points.
+- Preserve exact technical terminology, definitions, core mechanisms, and relationships between concepts.
+- Include a compact Markdown comparison table when the material contrasts methods, categories, or architectures.
+- Avoid filler or unnecessary repetition.
+- Ground every claim strictly in the provided material.
 
 =========================
 DOCUMENT CONTENT
@@ -63,50 +95,54 @@ SUMMARY
 
 EXAM_NOTES_PROMPT = PromptTemplate(
     name="study_exam_notes",
-    user_template="""You are an AI Study Assistant creating exam revision notes.
+    user_template="""You are an AI Study Assistant creating exam revision notes for university students.
 
-Analyze the provided study material and return ONLY valid JSON.
-Do not wrap the JSON in markdown.
+Analyze the provided study material and return ONLY valid JSON (no markdown code fences, no extra prose outside the JSON object).
 
-The notes must be concise, scannable, and useful for students before exams.
+Organize the notes by major topic so a student can revise quickly and answer structured exam questions accurately.
+Highlight likely revision priorities based on the concepts emphasized in the material without claiming to know actual exam questions.
 
 JSON schema:
 {{
-  "estimated_revision_minutes": 10,
+  "estimated_revision_minutes": 15,
   "important_topics": [
     {{
-      "title": "Topic name",
-      "explanation": "One concise revision explanation.",
-      "points": ["Short point", "Short point", "Short point"],
-      "example": "Mini example"
+      "title": "Topic name (Revision Priority)",
+      "explanation": "Clear exam-ready explanation with core definition and why the concept matters.",
+      "points": [
+        "Key point or definition",
+        "Important distinction or mechanism",
+        "Likely revision focus / common pitfall"
+      ],
+      "example": "Concrete example grounded in the material"
     }}
   ],
   "practice_questions": {{
-    "three_mark": ["Question", "Question"],
-    "five_mark": ["Question", "Question"],
-    "long": ["Question"]
+    "three_mark": ["Short-answer question", "Definition or distinction question"],
+    "five_mark": ["Conceptual explanation question", "Application/comparison question"],
+    "long": ["Comprehensive analytical question"]
   }},
   "key_concepts": [
     {{
-      "term": "Concept",
-      "definition": "Short exam-friendly definition"
+      "term": "Concept or Term",
+      "definition": "Precise, exam-friendly definition"
     }}
   ],
   "revision_checklist": [
     {{
-      "text": "Revision task",
+      "text": "Specific topic or skill to verify before the exam",
       "completed": false
     }}
   ]
 }}
 
 Requirements:
-- Provide 4 to 6 important topics.
-- Each topic must have 3 short bullet points.
-- Provide 3 to 5 questions per question category.
-- Provide 6 to 10 key concepts.
-- Provide 4 to 6 checklist items.
-- Keep all text grounded in the uploaded material.
+- Provide 4 to 6 important topics covering different parts of the document.
+- Each topic must have 3 to 4 crisp, informative bullet points, a solid explanation, and a grounded example.
+- Provide 3 to 5 questions for three_mark and five_mark categories, and 2 to 3 long questions.
+- Provide 6 to 10 key concepts with crisp definitions.
+- Provide 4 to 6 concrete revision checklist items.
+- Keep all content strictly grounded in the uploaded material.
 
 =========================
 DOCUMENT CONTENT
@@ -119,11 +155,10 @@ BEGINNER_MODE_PROMPT = PromptTemplate(
     name="study_beginner_mode",
     user_template="""You are an AI tutor for beginner students.
 
-Analyze the uploaded study material and return ONLY valid JSON.
-Do not wrap the JSON in markdown.
+Analyze the uploaded study material and return ONLY valid JSON (no markdown code fences, no extra prose outside the JSON object).
 
-Create a calm, simple learning guide that explains difficult concepts in
-plain language with analogies, steps, examples, and revision takeaways.
+Create a clear, encouraging, beginner-friendly learning guide that translates complex ideas into plain language while preserving technical accuracy.
+Introduce any unfamiliar technical terms simply before relying on them, and use relatable everyday analogies and concrete examples.
 
 JSON schema:
 {{
@@ -134,8 +169,8 @@ JSON schema:
   "simplified_explanation": {{
     "title": "What is this topic?",
     "paragraphs": [
-      "Short beginner-friendly paragraph.",
-      "Another simple paragraph."
+      "Clear opening explanation in everyday words that introduces any key term simply.",
+      "How the pieces connect together in plain language without heavy jargon."
     ],
     "analogy": "Think of it like..."
   }},
@@ -143,30 +178,30 @@ JSON schema:
     {{
       "label": "Step 1",
       "title": "Simple step title",
-      "description": "One short explanation."
+      "description": "Clear, accurate step-by-step explanation."
     }}
   ],
   "examples": [
     {{
-      "title": "Real-world example",
-      "description": "Simple explanation of the example."
+      "title": "Relatable example",
+      "description": "How this concept works in a concrete scenario."
     }}
   ],
   "takeaways": [
-    "Short revision point"
+    "Clear revision point"
   ],
   "learned": [
-    "What the learner now understands"
+    "Concrete skill or intuition the learner now understands"
   ]
 }}
 
 Requirements:
-- Use simple, conversational language.
-- Avoid textbook wording.
-- Use 3 to 5 steps.
-- Use 3 real-world examples.
-- Use 4 to 6 quick takeaways.
-- Use 4 completion points.
+- Use simple, approachable language without losing technical correctness.
+- Define unfamiliar terms inline when introducing them.
+- Provide 2 to 4 clear paragraphs in simplified_explanation.
+- Provide 3 to 5 ordered steps in how_it_works.
+- Provide 3 concrete examples grounded in the document's ideas.
+- Provide 4 to 6 quick takeaways and 4 completion points.
 - Keep everything grounded in the uploaded material.
 
 =========================
@@ -177,40 +212,65 @@ DOCUMENT CONTENT
 )
 
 
+def _coerce_string_list(value) -> list[str]:
+    if isinstance(value, str):
+        stripped = value.strip()
+        return [stripped] if stripped else []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return []
+
+
 def normalize_exam_notes(data: dict) -> dict:
     """Ensure exam notes JSON conforms to expected UI schema."""
-    practice = data.get("practice_questions") if isinstance(data.get("practice_questions"), dict) else {}
+    payload = data.get("notes") if isinstance(data, dict) and isinstance(data.get("notes"), dict) else data
+    if not isinstance(payload, dict):
+        payload = {}
+
+    practice = payload.get("practice_questions") if isinstance(payload.get("practice_questions"), dict) else {}
     topics = []
-    for item in data.get("important_topics") or []:
+    for item in payload.get("important_topics") or []:
         if not isinstance(item, dict):
             continue
+        title = str(item.get("title") or "").strip()
+        explanation = str(item.get("explanation") or "").strip()
+        points = _coerce_string_list(item.get("points"))
+        example = str(item.get("example") or "").strip()
+        if not (title or explanation or points):
+            continue
         topics.append({
-            "title": str(item.get("title") or "Revision Topic"),
-            "explanation": str(item.get("explanation") or ""),
-            "points": [str(p) for p in (item.get("points") or []) if str(p).strip()],
-            "example": str(item.get("example") or ""),
+            "title": title or "Revision Topic",
+            "explanation": explanation,
+            "points": points,
+            "example": example,
         })
 
     concepts = []
-    for item in data.get("key_concepts") or []:
+    for item in payload.get("key_concepts") or []:
         if not isinstance(item, dict):
             continue
+        term = str(item.get("term") or "").strip()
+        definition = str(item.get("definition") or "").strip()
+        if not (term or definition):
+            continue
         concepts.append({
-            "term": str(item.get("term") or "Concept"),
-            "definition": str(item.get("definition") or ""),
+            "term": term or "Concept",
+            "definition": definition,
         })
 
     checklist = []
-    for item in data.get("revision_checklist") or []:
+    for item in payload.get("revision_checklist") or []:
         if isinstance(item, dict):
-            checklist.append({
-                "text": str(item.get("text") or "Revision task"),
-                "completed": bool(item.get("completed", False)),
-            })
+            text = str(item.get("text") or "").strip()
+            if text:
+                checklist.append({
+                    "text": text,
+                    "completed": bool(item.get("completed", False)),
+                })
         elif isinstance(item, str) and item.strip():
             checklist.append({"text": item.strip(), "completed": False})
 
-    raw_minutes = data.get("estimated_revision_minutes", 10)
+    raw_minutes = payload.get("estimated_revision_minutes", 10)
     try:
         minutes = max(1, int(raw_minutes))
     except (TypeError, ValueError):
@@ -220,61 +280,100 @@ def normalize_exam_notes(data: dict) -> dict:
         "estimated_revision_minutes": minutes,
         "important_topics": topics,
         "practice_questions": {
-            "three_mark": [str(q) for q in (practice.get("three_mark") or []) if str(q).strip()],
-            "five_mark": [str(q) for q in (practice.get("five_mark") or []) if str(q).strip()],
-            "long": [str(q) for q in (practice.get("long") or []) if str(q).strip()],
+            "three_mark": _coerce_string_list(practice.get("three_mark")),
+            "five_mark": _coerce_string_list(practice.get("five_mark")),
+            "long": _coerce_string_list(practice.get("long")),
         },
         "key_concepts": concepts,
         "revision_checklist": checklist,
     }
 
 
+def is_valid_exam_notes(notes: dict | None) -> bool:
+    """Verify normalized exam notes contain substantive revision content."""
+    if not isinstance(notes, dict):
+        return False
+    has_topics = bool(notes.get("important_topics"))
+    has_concepts = bool(notes.get("key_concepts"))
+    practice = notes.get("practice_questions") or {}
+    has_questions = any(
+        bool(practice.get(key))
+        for key in ("three_mark", "five_mark", "long")
+    )
+    return has_topics or (has_concepts and has_questions)
+
+
 def normalize_beginner_guide(data: dict) -> dict:
     """Ensure beginner mode JSON conforms to expected UI schema."""
-    explanation = data.get("simplified_explanation")
-    if not isinstance(explanation, dict):
+    payload = data.get("guide") if isinstance(data, dict) and isinstance(data.get("guide"), dict) else data
+    if not isinstance(payload, dict):
+        payload = {}
+
+    explanation = payload.get("simplified_explanation")
+    if isinstance(explanation, str) and explanation.strip():
+        explanation = {"title": "What is this topic?", "paragraphs": [explanation.strip()], "analogy": ""}
+    elif not isinstance(explanation, dict):
         explanation = {}
 
     steps = []
-    for idx, step in enumerate(data.get("how_it_works") or [], start=1):
+    for idx, step in enumerate(payload.get("how_it_works") or [], start=1):
         if not isinstance(step, dict):
+            continue
+        title = str(step.get("title") or "").strip()
+        description = str(step.get("description") or "").strip()
+        if not (title or description):
             continue
         steps.append({
             "label": str(step.get("label") or f"Step {idx}"),
-            "title": str(step.get("title") or "Learning step"),
-            "description": str(step.get("description") or ""),
+            "title": title or f"Step {idx}",
+            "description": description,
         })
 
     examples = []
-    for ex in data.get("examples") or []:
+    for ex in payload.get("examples") or []:
         if not isinstance(ex, dict):
             continue
+        title = str(ex.get("title") or "").strip()
+        description = str(ex.get("description") or "").strip()
+        if not (title or description):
+            continue
         examples.append({
-            "title": str(ex.get("title") or "Example"),
-            "description": str(ex.get("description") or ""),
+            "title": title or "Example",
+            "description": description,
         })
 
-    raw_minutes = data.get("estimated_learning_minutes", 12)
+    raw_minutes = payload.get("estimated_learning_minutes", 12)
     try:
         minutes = max(1, int(raw_minutes))
     except (TypeError, ValueError):
         minutes = 12
 
     return {
-        "topic": str(data.get("topic") or "Study Material"),
-        "learning_level": str(data.get("learning_level") or "Beginner"),
+        "topic": str(payload.get("topic") or "Study Material"),
+        "learning_level": str(payload.get("learning_level") or "Beginner"),
         "estimated_learning_minutes": minutes,
-        "difficulty": str(data.get("difficulty") or "Easy -> Medium"),
+        "difficulty": str(payload.get("difficulty") or "Easy -> Medium"),
         "simplified_explanation": {
             "title": str(explanation.get("title") or "What is this topic?"),
-            "paragraphs": [str(p) for p in (explanation.get("paragraphs") or []) if str(p).strip()],
-            "analogy": str(explanation.get("analogy") or ""),
+            "paragraphs": _coerce_string_list(explanation.get("paragraphs")),
+            "analogy": str(explanation.get("analogy") or "").strip(),
         },
         "how_it_works": steps,
         "examples": examples,
-        "takeaways": [str(t) for t in (data.get("takeaways") or []) if str(t).strip()],
-        "learned": [str(item) for item in (data.get("learned") or []) if str(item).strip()],
+        "takeaways": _coerce_string_list(payload.get("takeaways")),
+        "learned": _coerce_string_list(payload.get("learned")),
     }
+
+
+def is_valid_beginner_guide(guide: dict | None) -> bool:
+    """Verify normalized beginner guide contains substantive explanatory content."""
+    if not isinstance(guide, dict):
+        return False
+    explanation = guide.get("simplified_explanation") or {}
+    has_paragraphs = bool(explanation.get("paragraphs"))
+    has_steps = bool(guide.get("how_it_works"))
+    has_examples = bool(guide.get("examples"))
+    return has_paragraphs and (has_steps or has_examples or bool(guide.get("takeaways")))
 
 
 def format_exam_notes_text(notes: dict, filename: str) -> str:

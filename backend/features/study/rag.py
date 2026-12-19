@@ -198,6 +198,78 @@ def select_high_generation_chunks(chunks: list) -> list:
     return [chunks[index] for index in sorted(seen_indices)]
 
 
+def format_chunk_with_metadata(chunk: dict | str) -> str:
+    """Format a chunk string or dict while preserving section, subsection, and page headers if present."""
+    if not isinstance(chunk, dict):
+        return str(chunk or "").strip()
+
+    content = str(chunk.get("content") or "").strip()
+    if not content:
+        return ""
+
+    header_parts: list[str] = []
+    section = str(chunk.get("section") or "").strip()
+    subsection = str(chunk.get("subsection") or "").strip()
+    page = chunk.get("page") or chunk.get("page_number")
+
+    if section and subsection:
+        header_parts.append(f"Section: {section} > {subsection}")
+    elif section:
+        header_parts.append(f"Section: {section}")
+    if page is not None and str(page).strip():
+        header_parts.append(f"Page: {page}")
+
+    if header_parts:
+        return f"[{' | '.join(header_parts)}]\n{content}"
+    return content
+
+
+def batch_texts_for_reduction(segments: list[str], batch_char_limit: int = 9000) -> list[str]:
+    """Pack ordered text segments into batches respecting batch_char_limit without dropping middle items."""
+    safe_limit = max(1000, int(batch_char_limit))
+    cleaned_segments = [seg.strip() for seg in segments if seg and seg.strip()]
+    if not cleaned_segments:
+        return []
+
+    batches: list[str] = []
+    current_parts: list[str] = []
+    current_len = 0
+
+    for segment in cleaned_segments:
+        if len(segment) > safe_limit:
+            if current_parts:
+                batches.append("\n\n".join(current_parts))
+                current_parts = []
+                current_len = 0
+            start = 0
+            while start < len(segment):
+                piece = segment[start : start + safe_limit].strip()
+                if piece:
+                    batches.append(piece)
+                start += safe_limit
+            continue
+
+        added_len = len(segment) + (2 if current_parts else 0)
+        if current_parts and current_len + added_len > safe_limit:
+            batches.append("\n\n".join(current_parts))
+            current_parts = [segment]
+            current_len = len(segment)
+        else:
+            current_parts.append(segment)
+            current_len += added_len
+
+    if current_parts:
+        batches.append("\n\n".join(current_parts))
+
+    return batches
+
+
+def batch_chunks_for_hierarchical_summary(chunks: list, batch_char_limit: int = 9000) -> list[str]:
+    """Format all document chunks in order and partition them into bounded synthesis batches."""
+    formatted = [format_chunk_with_metadata(chunk) for chunk in (chunks or [])]
+    return batch_texts_for_reduction(formatted, batch_char_limit=batch_char_limit)
+
+
 def build_generation_context_from_chunks(chunks: list, processing_mode: str | None) -> str | None:
     if not chunks:
         return None
@@ -210,7 +282,7 @@ def build_generation_context_from_chunks(chunks: list, processing_mode: str | No
 
     parts = []
     for chunk in generation_chunks:
-        text = chunk.get("content", "") if isinstance(chunk, dict) else str(chunk)
-        if text.strip():
-            parts.append(text.strip())
+        text = format_chunk_with_metadata(chunk)
+        if text:
+            parts.append(text)
     return "\n\n".join(parts) if parts else None

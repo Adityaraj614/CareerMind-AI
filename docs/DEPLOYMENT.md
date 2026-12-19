@@ -8,7 +8,7 @@ This guide covers deploying **CareerMind AI** reliably in production using envir
 
 - **Runtime:** Python 3.11+ with FastAPI & Uvicorn
 - **ML / Vector Stack:** PyTorch, `sentence-transformers/all-MiniLM-L6-v2` (~90 MB model download on first run), `faiss-cpu`, `pypdf`
-- **LLM Provider:** Groq API (`llama-3.1-8b-instant` default via OpenAI-compatible API)
+- **LLM Provider:** NVIDIA Hosted API (`nvidia/nemotron-3-ultra-550b-a55b` via OpenAI-compatible endpoint) or Groq API (`llama-3.1-8b-instant`)
 - **Memory Recommendation:** **2 GB RAM minimum** (1 GB may OOM when loading PyTorch + SentenceTransformers + FAISS concurrently).
 - **Disk Recommendation:** At least **2 GB** free disk for Python dependencies, HuggingFace model cache (`HF_HOME`), and persistent session storage.
 
@@ -32,12 +32,15 @@ Create `.env` (or configure secrets in your hosting provider's dashboard) from [
 | Variable | Required | Production Example | Description |
 |---|---|---|---|
 | `APP_ENV` | Yes | `production` | Sets production defaults (`SESSION_EXPIRY_HOURS=24`, stricter CORS). |
-| `AI_PROVIDER` | No | `groq` | Active shared AI provider adapter (`groq` default). |
-| `AI_MODEL` | No | `llama-3.1-8b-instant` | Default model ID passed to the active AI provider. |
-| `AI_FALLBACK_MODEL` | No | `llama-3.3-70b-versatile` | Optional fallback model on transient rate-limit/API failures. |
-| `AI_TIMEOUT_SECONDS` | No | `30` | Request timeout in seconds for LLM calls. |
-| `AI_MAX_TOKENS` | No | `1400` | Default max output tokens per LLM completion. |
-| `GROQ_API_KEY` | Yes | `gsk_...` | Groq API key when `AI_PROVIDER=groq` (never hardcode or commit). |
+| `AI_PROVIDER` | Yes | `nvidia` | Active shared AI provider adapter (`nvidia` or `groq`). |
+| `AI_MODEL` | No | `nvidia/nemotron-3-ultra-550b-a55b` | Default model ID passed to the active AI provider. |
+| `AI_FALLBACK_MODEL` | No | `` | Optional fallback model for providers that support it. |
+| `AI_TIMEOUT_SECONDS` | No | `120` | Request timeout in seconds for LLM calls. |
+| `AI_MAX_TOKENS` | No | `4096` | Default max output tokens per LLM completion. |
+| `NVIDIA_API_KEY` | Yes* | `nvapi-...` | NVIDIA hosted API key when `AI_PROVIDER=nvidia` (never hardcode or commit). |
+| `NVIDIA_BASE_URL` | No | `https://integrate.api.nvidia.com/v1` | NVIDIA OpenAI-compatible API base URL. |
+| `NVIDIA_MODEL` | No | `nvidia/nemotron-3-ultra-550b-a55b` | Model ID for `NVIDIAProvider` (aligns with `AI_MODEL`). |
+| `GROQ_API_KEY` | No | `gsk_...` | Groq API key when `AI_PROVIDER=groq` (never hardcode or commit). |
 | `GROQ_MODEL` | No | `llama-3.1-8b-instant` | Legacy alias for `AI_MODEL` when using Groq. |
 | `GROQ_FALLBACK_MODEL` | No | `llama-3.3-70b-versatile` | Legacy alias for `AI_FALLBACK_MODEL`. |
 | `EMBEDDING_DEVICE` | No | `cpu` (or `auto`) | Use `cpu` on CPU-only servers, `auto` for GPU hosts. |

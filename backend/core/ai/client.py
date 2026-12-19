@@ -4,6 +4,7 @@ from typing import Callable
 from core.ai.exceptions import LLMProviderError, ProviderNotConfiguredError
 from core.ai.providers.base import BaseLLMProvider
 from core.ai.providers.groq import GroqProvider
+from core.ai.providers.nvidia import NVIDIAProvider
 from core.ai.types import AITaskConfig, LLMMessage, LLMRequest, LLMResponse
 from core.config import settings
 
@@ -31,6 +32,7 @@ class AIClient:
         self._providers: dict[str, BaseLLMProvider] = dict(providers or {})
         self._factories: dict[str, ProviderFactory] = {
             "groq": GroqProvider,
+            "nvidia": NVIDIAProvider,
         }
 
     def register_provider(self, name: str, provider: BaseLLMProvider) -> None:

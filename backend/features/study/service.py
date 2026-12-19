@@ -22,17 +22,24 @@ from features.study.prompts import (
     EXAM_NOTES_TASK_CONFIG,
     RAG_PROMPT,
     RAG_TASK_CONFIG,
+    SECTION_SYNTHESIS_PROMPT,
+    SECTION_SYNTHESIS_TASK_CONFIG,
     SUMMARY_PROMPT,
     SUMMARY_TASK_CONFIG,
     format_beginner_guide_text,
     format_exam_notes_text,
+    is_valid_beginner_guide,
+    is_valid_exam_notes,
     normalize_beginner_guide,
     normalize_exam_notes,
 )
 from features.study.rag import (
+    batch_chunks_for_hierarchical_summary,
+    batch_texts_for_reduction,
     build_generation_context_from_chunks,
     build_retrieval_query,
     create_faiss_index,
+    format_chunk_with_metadata,
     search_similar_chunks,
 )
 from features.study.repository import SESSION_CACHE_FILES, StudySessionRepository
@@ -165,13 +172,25 @@ class StudyService:
                 except OSError:
                     pass
 
+    @staticmethod
+    def _is_valid_cached_payload(cache_name: str, payload) -> bool:
+        if not isinstance(payload, dict):
+            return False
+        if cache_name == "summary":
+            return bool(str(payload.get("summary") or "").strip())
+        if cache_name == "exam_notes":
+            return is_valid_exam_notes(payload.get("notes"))
+        if cache_name == "beginner_mode":
+            return is_valid_beginner_guide(payload.get("guide"))
+        return bool(payload)
+
     def get_session_cache(self, cache_name: str, session_id: str | None) -> dict:
         self.repository.cleanup_expired_sessions()
         if not self.repository.is_valid_session_id(session_id) or cache_name not in SESSION_CACHE_FILES:
             return {"exists": False}
 
         cached_data = self.repository.load_cache(cache_name, session_id)
-        if not cached_data:
+        if not self._is_valid_cached_payload(cache_name, cached_data):
             return {"exists": False, "session_id": session_id}
 
         return {"exists": True, "session_id": session_id, **cached_data}
@@ -258,20 +277,29 @@ class StudyService:
             logger.warning("RAG generation failed for session=%s: %s", cleaned_session_id, exc)
             raise ExternalServiceError("Unable to generate response right now. Please try again.") from exc
 
+        metadata = self.repository.load_metadata(cleaned_session_id)
+        default_doc_name = (metadata or {}).get("filename") or "Uploaded Document"
+
         unique_sources: list[dict] = []
         seen = set()
-        for chunk in retrieved_chunks:
-            if isinstance(chunk, dict) and chunk.get("section"):
-                citation = SourceCitation(
-                    document=chunk["document"],
-                    section=chunk["section"],
-                    chunk=chunk.get("subsection"),
-                    preview=chunk.get("content", "")[:500],
-                )
-                key = (citation.document, citation.section, citation.chunk)
-                if key not in seen:
-                    seen.add(key)
-                    unique_sources.append(citation.to_dict())
+        for idx, chunk in enumerate(retrieved_chunks, start=1):
+            if not isinstance(chunk, dict) or not str(chunk.get("content") or "").strip():
+                continue
+            section_name = chunk.get("section")
+            chunk_label = chunk.get("subsection")
+            if not section_name:
+                chunk_id = chunk.get("chunk_id")
+                section_name = f"Excerpt {int(chunk_id) + 1}" if chunk_id is not None else f"Excerpt {idx}"
+            citation = SourceCitation(
+                document=chunk.get("document") or default_doc_name,
+                section=section_name,
+                chunk=chunk_label,
+                preview=chunk.get("content", "")[:500],
+            )
+            key = (citation.document, citation.section, citation.chunk)
+            if key not in seen:
+                seen.add(key)
+                unique_sources.append(citation.to_dict())
 
         chat_history.extend([
             {"role": "user", "content": cleaned_question},
@@ -281,17 +309,69 @@ class StudyService:
 
         return {"answer": final_answer, "sources": unique_sources}
 
+    def _reduce_segments_hierarchically(self, segments: list[str], batch_limit: int) -> str:
+        """Iteratively synthesize document segments until the combined representation fits the context budget."""
+        current_text = "\n\n".join(segments)
+        current_batches = segments
+
+        for _level in range(3):
+            if len(current_text) <= settings.max_context_chars:
+                return current_text
+
+            batches = batch_texts_for_reduction(current_batches, batch_char_limit=batch_limit)
+            if not batches:
+                break
+
+            synthesized_parts: list[str] = []
+            total_batches = len(batches)
+            for idx, batch_text in enumerate(batches, start=1):
+                part_label = f"Part {idx} of {total_batches}"
+                messages = SECTION_SYNTHESIS_PROMPT.build_messages(
+                    part_label=part_label,
+                    context=batch_text,
+                )
+                section_note = self.ai_client.generate_text(messages, SECTION_SYNTHESIS_TASK_CONFIG).strip()
+                if section_note:
+                    synthesized_parts.append(f"### {part_label}\n{section_note}")
+
+            if not synthesized_parts:
+                break
+
+            current_batches = synthesized_parts
+            current_text = "\n\n".join(synthesized_parts)
+            if len(batches) == 1:
+                break
+
+        return truncate_context(current_text, settings.max_context_chars)
+
     def _get_generation_context(self, session_id: str) -> str:
         chunks = self.repository.load_chunks(session_id)
         if not chunks:
             raise NotFoundError("No document uploaded")
 
-        metadata = self.repository.load_metadata(session_id)
-        processing_mode = metadata.get("processing_mode") if metadata else None
-        context = build_generation_context_from_chunks(chunks, processing_mode)
-        if not context:
-            raise NotFoundError("No document uploaded")
-        return truncate_context(context, settings.max_context_chars)
+        formatted_chunks = [format_chunk_with_metadata(chunk) for chunk in chunks]
+        non_empty_chunks = [item for item in formatted_chunks if item]
+        if not non_empty_chunks:
+            fallback = build_generation_context_from_chunks(chunks, None)
+            if not fallback:
+                raise NotFoundError("No document uploaded")
+            return truncate_context(fallback, settings.max_context_chars)
+
+        full_text = "\n\n".join(non_empty_chunks)
+        if len(full_text) <= settings.max_context_chars:
+            return full_text
+
+        cached_synthesis = self.repository.load_document_synthesis(session_id)
+        if cached_synthesis and len(cached_synthesis) <= settings.max_context_chars:
+            return cached_synthesis
+
+        batch_limit = max(2000, min(settings.max_context_chars - 2500, 9000))
+        batches = batch_chunks_for_hierarchical_summary(chunks, batch_char_limit=batch_limit)
+        synthesis = self._reduce_segments_hierarchically(batches, batch_limit=batch_limit)
+        if synthesis:
+            self.repository.save_document_synthesis(session_id, synthesis)
+            return synthesis
+        return truncate_context(full_text, settings.max_context_chars)
 
     def generate_summary(self, session_id: str) -> dict:
         self.repository.cleanup_expired_sessions()
@@ -300,16 +380,19 @@ class StudyService:
             raise ValidationError("No document session found")
 
         cached = self.repository.load_cache("summary", cleaned_session_id)
-        if cached:
+        if self._is_valid_cached_payload("summary", cached):
             return cached
 
-        context = self._get_generation_context(cleaned_session_id)
-        messages = SUMMARY_PROMPT.build_messages(context=context)
         try:
-            summary = self.ai_client.generate_text(messages, SUMMARY_TASK_CONFIG)
+            context = self._get_generation_context(cleaned_session_id)
+            messages = SUMMARY_PROMPT.build_messages(context=context)
+            summary = self.ai_client.generate_text(messages, SUMMARY_TASK_CONFIG).strip()
         except LLMProviderError as exc:
             logger.warning("Summary generation failed for session=%s: %s", cleaned_session_id, exc)
             raise ExternalServiceError("Unable to generate summary right now. Please try again.") from exc
+
+        if not summary:
+            raise AppError("Generated summary was empty. Please try again.", status_code=502)
 
         response = {"summary": summary}
         self.repository.save_cache("summary", response, cleaned_session_id)
@@ -322,12 +405,12 @@ class StudyService:
             raise ValidationError("No document session found")
 
         cached = self.repository.load_cache("exam_notes", cleaned_session_id)
-        if cached:
+        if self._is_valid_cached_payload("exam_notes", cached):
             return cached
 
-        context = self._get_generation_context(cleaned_session_id)
-        messages = EXAM_NOTES_PROMPT.build_messages(context=context)
         try:
+            context = self._get_generation_context(cleaned_session_id)
+            messages = EXAM_NOTES_PROMPT.build_messages(context=context)
             raw_notes = self.ai_client.generate_text(messages, EXAM_NOTES_TASK_CONFIG)
         except LLMProviderError as exc:
             logger.warning("Exam notes generation failed for session=%s: %s", cleaned_session_id, exc)
@@ -339,7 +422,12 @@ class StudyService:
             logger.warning("Exam notes JSON parse failed for session=%s: %s", cleaned_session_id, exc)
             raise AppError("Unable to format exam notes", status_code=502) from exc
 
-        response = {"notes": normalize_exam_notes(parsed)}
+        normalized = normalize_exam_notes(parsed)
+        if not is_valid_exam_notes(normalized):
+            logger.warning("Exam notes generation returned empty structure for session=%s", cleaned_session_id)
+            raise AppError("Generated exam notes were incomplete. Please try again.", status_code=502)
+
+        response = {"notes": normalized}
         self.repository.save_cache("exam_notes", response, cleaned_session_id)
         return response
 
@@ -350,12 +438,12 @@ class StudyService:
             raise ValidationError("No document session found")
 
         cached = self.repository.load_cache("beginner_mode", cleaned_session_id)
-        if cached:
+        if self._is_valid_cached_payload("beginner_mode", cached):
             return cached
 
-        context = self._get_generation_context(cleaned_session_id)
-        messages = BEGINNER_MODE_PROMPT.build_messages(context=context)
         try:
+            context = self._get_generation_context(cleaned_session_id)
+            messages = BEGINNER_MODE_PROMPT.build_messages(context=context)
             raw_guide = self.ai_client.generate_text(messages, BEGINNER_MODE_TASK_CONFIG)
         except LLMProviderError as exc:
             logger.warning("Beginner mode generation failed for session=%s: %s", cleaned_session_id, exc)
@@ -367,7 +455,12 @@ class StudyService:
             logger.warning("Beginner mode JSON parse failed for session=%s: %s", cleaned_session_id, exc)
             raise AppError("Unable to format beginner guide", status_code=502) from exc
 
-        response = {"guide": normalize_beginner_guide(parsed)}
+        normalized = normalize_beginner_guide(parsed)
+        if not is_valid_beginner_guide(normalized):
+            logger.warning("Beginner mode generation returned empty structure for session=%s", cleaned_session_id)
+            raise AppError("Generated beginner guide was incomplete. Please try again.", status_code=502)
+
+        response = {"guide": normalized}
         self.repository.save_cache("beginner_mode", response, cleaned_session_id)
         return response
 
@@ -380,7 +473,7 @@ class StudyService:
 
         metadata = self.repository.load_metadata(session_id)
         cached = self.repository.load_cache(kind, session_id)
-        if not metadata or not cached:
+        if not metadata or not self._is_valid_cached_payload(kind, cached):
             raise NotFoundError("Generated content not found for export")
 
         filename = metadata.get("filename") or "document"

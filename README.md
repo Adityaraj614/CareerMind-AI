@@ -2,7 +2,7 @@
 
 **AI-Powered Document Learning & Career Workspace**
 
-CareerMind AI is a FastAPI web application with cleanly separated top-level `frontend/`, `backend/`, and `data/` directories. It transforms uploaded PDFs into an interactive study workspace powered by Retrieval-Augmented Generation (RAG), FAISS semantic search, local Sentence-Transformer embeddings (`all-MiniLM-L6-v2`), and a provider-independent AI client (Groq default).
+CareerMind AI is a FastAPI web application with cleanly separated top-level `frontend/`, `backend/`, and `data/` directories. It transforms uploaded PDFs into an interactive study workspace powered by Retrieval-Augmented Generation (RAG), FAISS semantic search, local Sentence-Transformer embeddings (`all-MiniLM-L6-v2`), and a provider-independent AI client (NVIDIA Nemotron 3 Ultra / Groq).
 
 ---
 
@@ -68,11 +68,16 @@ pip install -r requirements-dev.txt
 cp .env.example .env
 ```
 
-Edit `.env` and set your `GROQ_API_KEY`:
+Edit `.env` and set your `NVIDIA_API_KEY`:
 
 ```env
-AI_PROVIDER=groq
-GROQ_API_KEY=your_groq_api_key_here
+AI_PROVIDER=nvidia
+AI_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+NVIDIA_API_KEY=your_nvidia_api_key_here
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
+NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+AI_TIMEOUT_SECONDS=120
+AI_MAX_TOKENS=4096
 ```
 
 ### 3. Run Locally

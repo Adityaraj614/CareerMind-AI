@@ -87,6 +87,10 @@ class Settings:
     groq_api_key: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
 
+    nvidia_api_key: str = ""
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
+    nvidia_model: str = "nvidia/nemotron-3-ultra-550b-a55b"
+
 
 def load_settings() -> Settings:
     """Build a Settings instance from the current environment."""
@@ -105,10 +109,17 @@ def load_settings() -> Settings:
     default_cors = [] if is_production else ["http://localhost:8000", "http://127.0.0.1:8000"]
     max_pdf_size_mb = _get_int_env("MAX_PDF_SIZE_MB", 20, minimum=1)
 
+    ai_provider = os.getenv("AI_PROVIDER", "groq").strip().lower()
     groq_model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip()
-    ai_model = os.getenv("AI_MODEL", "").strip() or groq_model
+    nvidia_model = (
+        os.getenv("NVIDIA_MODEL", "").strip()
+        or os.getenv("AI_MODEL", "").strip()
+        or "nvidia/nemotron-3-ultra-550b-a55b"
+    )
+    default_provider_model = nvidia_model if ai_provider == "nvidia" else groq_model
+    ai_model = os.getenv("AI_MODEL", "").strip() or default_provider_model
     groq_fallback = os.getenv("GROQ_FALLBACK_MODEL", "").strip()
-    ai_fallback = os.getenv("AI_FALLBACK_MODEL", "").strip() or groq_fallback
+    ai_fallback = os.getenv("AI_FALLBACK_MODEL", "").strip() or (groq_fallback if ai_provider == "groq" else "")
 
     return Settings(
         app_env=app_env,
@@ -134,7 +145,7 @@ def load_settings() -> Settings:
         rag_top_k=_get_int_env("RAG_TOP_K", 5, minimum=1),
         max_context_chars=_get_int_env("MAX_CONTEXT_CHARS", 12000, minimum=1000),
         max_history_turns=_get_int_env("MAX_HISTORY_TURNS", 6, minimum=1),
-        ai_provider=os.getenv("AI_PROVIDER", "groq").strip().lower(),
+        ai_provider=ai_provider,
         ai_model=ai_model,
         ai_fallback_model=ai_fallback,
         ai_timeout_seconds=_get_float_env(
@@ -149,6 +160,9 @@ def load_settings() -> Settings:
         ),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
         groq_base_url=os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").strip(),
+        nvidia_api_key=os.getenv("NVIDIA_API_KEY", "").strip(),
+        nvidia_base_url=os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1").strip(),
+        nvidia_model=nvidia_model,
     )
 
 

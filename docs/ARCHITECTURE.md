@@ -25,7 +25,8 @@ CareerMind-AI/
 │   │       ├── types.py               # LLMMessage, LLMRequest, LLMResponse, AITaskConfig
 │   │       └── providers/
 │   │           ├── base.py            # BaseLLMProvider abstract contract
-│   │           └── groq.py            # GroqProvider (OpenAI-compatible Groq implementation)
+│   │           ├── groq.py            # GroqProvider (OpenAI-compatible Groq implementation)
+│   │           └── nvidia.py          # NVIDIAProvider (OpenAI-compatible NVIDIA Nemotron implementation)
 │   ├── features/
 │   │   ├── study/                     # Study Assistant (chunking, FAISS RAG, prompts, session repo, service, router)
 │   │   ├── resume/                    # Resume Analyzer (validated PDF upload; matching stub)
@@ -86,7 +87,7 @@ Feature services never import provider SDKs (`openai`, etc.) or hardcode model s
 
 1. **Prompt Construction:** Features define `PromptTemplate` instances and `AITaskConfig`.
 2. **Unified Client (`AIClient`):** Features call `ai_client.generate_text(messages, task_config)` or `ai_client.generate(LLMRequest(...))`.
-3. **Provider Resolution & Fallback:** `AIClient` resolves `request.provider` or `settings.ai_provider` (default `"groq"`) lazily via registered factories, and can fall back across `fallback_providers`.
+3. **Provider Resolution & Fallback:** `AIClient` resolves `request.provider` or `settings.ai_provider` (`"nvidia"` or `"groq"`) lazily via registered factories, and can fall back across `fallback_providers` if explicitly configured.
 4. **Embeddings (`EmbeddingService`):** Decoupled from `AIClient` and Study's FAISS store; loads `SentenceTransformer` lazily with CUDA GPU detection and CPU fallback.
 
 ---

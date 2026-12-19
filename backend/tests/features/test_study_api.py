@@ -199,3 +199,168 @@ def test_study_summary_exam_beginner_export_and_error_handling(tmp_path, fake_em
         assert err_resp.status_code == 503
         assert "secret-key-leak-check" not in err_resp.text
         assert "error" in err_resp.json()
+
+
+def test_study_hierarchical_summary_exam_beginner_51_chunks(tmp_path, fake_embeddings, monkeypatch):
+    from dataclasses import replace
+
+    from core.config import settings as app_settings
+    import features.study.service as study_service_module
+
+    monkeypatch.setattr(study_service_module, "settings", replace(app_settings, max_context_chars=3000))
+
+    section_calls = []
+
+    def handler(req: LLMRequest) -> str:
+        prompt = req.messages[-1].content
+        if "STRUCTURED SEGMENT NOTES" in prompt:
+            section_calls.append(prompt)
+            return f"Synthesized segment {len(section_calls)} key definitions and concepts."
+        if "exam revision notes" in prompt:
+            return json.dumps({
+                "estimated_revision_minutes": 18,
+                "important_topics": [
+                    {
+                        "title": "Distributed Consensus",
+                        "explanation": "Explains agreement across nodes.",
+                        "points": ["Safety", "Liveness", "Quorum"],
+                        "example": "Raft leader election",
+                    }
+                ],
+                "practice_questions": {"three_mark": ["Define quorum"], "five_mark": ["Explain Raft"], "long": ["Compare Paxos and Raft"]},
+                "key_concepts": [{"term": "Quorum", "definition": "Minimum majority required for agreement."}],
+                "revision_checklist": [{"text": "Review Raft stages", "completed": False}],
+            })
+        if "beginner students" in prompt:
+            return json.dumps({
+                "topic": "Distributed Systems",
+                "learning_level": "Beginner",
+                "estimated_learning_minutes": 14,
+                "difficulty": "Easy -> Medium",
+                "simplified_explanation": {
+                    "title": "How computers agree",
+                    "paragraphs": ["Nodes vote to pick one leader before storing changes."],
+                    "analogy": "Like a committee voting with a majority rule.",
+                },
+                "how_it_works": [{"label": "Step 1", "title": "Elect leader", "description": "Nodes vote cleanly."}],
+                "examples": [{"title": "Team vote", "description": "Majority settles ties."}],
+                "takeaways": ["Quorum prevents split decisions"],
+                "learned": ["Basic consensus flow"],
+            })
+        return "## Document Overview\n\n| Concept | Summary |\n| --- | --- |\n| Consensus | Agreement across all 51 chunks |"
+
+    app, _, repo = _build_test_client(tmp_path, fake_embeddings, handler)
+    session_id = "11111111-1111-4111-8111-111111111111"
+    chunks = [
+        f"Chunk {idx}: Distributed consensus algorithms preserve state machine safety across replicas number {idx}. " * 3
+        for idx in range(51)
+    ]
+    import numpy as np
+    from features.study.rag import create_faiss_index
+
+    repo.create_session(
+        session_id=session_id,
+        filename="large_51_chunks.pdf",
+        processing_mode="medium",
+        chunk_count=51,
+        strategy="Paragraph-aware semantic chunking",
+        embedding_dimension=4,
+        preview=chunks[0][:120],
+        chunks=chunks,
+        faiss_index=create_faiss_index(np.ones((51, 4), dtype="float32")),
+    )
+
+    with TestClient(app) as client:
+        summary_resp = client.post("/generate-summary", json={"session_id": session_id})
+        assert summary_resp.status_code == 200
+        assert "| Concept | Summary |" in summary_resp.json()["summary"]
+        assert len(section_calls) > 1
+        assert repo.load_document_synthesis(session_id) is not None
+
+        prior_section_calls = len(section_calls)
+        exam_resp = client.post("/generate-exam-notes", json={"session_id": session_id})
+        assert exam_resp.status_code == 200
+        assert exam_resp.json()["notes"]["important_topics"][0]["title"] == "Distributed Consensus"
+        # Reuses cached hierarchical document synthesis across study tools
+        assert len(section_calls) == prior_section_calls
+
+        beginner_resp = client.post("/generate-beginner-mode", json={"session_id": session_id})
+        assert beginner_resp.status_code == 200
+        assert beginner_resp.json()["guide"]["topic"] == "Distributed Systems"
+
+
+def test_study_empty_ai_outputs_not_cached_and_return_errors(tmp_path, fake_embeddings, sample_pdf_bytes):
+    mode = {"empty": True}
+
+    def handler(req: LLMRequest) -> str:
+        prompt = req.messages[-1].content
+        if mode["empty"]:
+            if "exam revision notes" in prompt or "beginner students" in prompt:
+                return "{}"
+            return "   "
+        if "exam revision notes" in prompt:
+            return json.dumps({
+                "important_topics": [{"title": "Recovered Topic", "explanation": "Ok", "points": ["A"], "example": "Ex"}],
+                "practice_questions": {"three_mark": ["Q1"], "five_mark": [], "long": []},
+                "key_concepts": [{"term": "Term", "definition": "Def"}],
+                "revision_checklist": ["Check"],
+            })
+        if "beginner students" in prompt:
+            return json.dumps({
+                "topic": "Recovered Guide",
+                "simplified_explanation": {"title": "Intro", "paragraphs": ["Clear paragraph."], "analogy": "Analogy"},
+                "how_it_works": [{"label": "Step 1", "title": "Start", "description": "Read"}],
+                "examples": [{"title": "Ex", "description": "Desc"}],
+                "takeaways": ["Key point"],
+                "learned": ["Learned"],
+            })
+        return "## Recovered Summary\nClear summary."
+
+    app, _, repo = _build_test_client(tmp_path, fake_embeddings, handler)
+    with TestClient(app) as client:
+        upload = client.post(
+            "/upload-study-pdf",
+            files={"file": ("study.pdf", sample_pdf_bytes, "application/pdf")},
+            data={"mode": "basic"},
+        )
+        session_id = upload.json()["session_id"]
+
+        assert client.post("/generate-summary", json={"session_id": session_id}).status_code == 502
+        assert client.post("/generate-exam-notes", json={"session_id": session_id}).status_code == 502
+        assert client.post("/generate-beginner-mode", json={"session_id": session_id}).status_code == 502
+
+        assert client.get("/session-cache/summary", params={"session_id": session_id}).json()["exists"] is False
+        assert client.get("/session-cache/exam_notes", params={"session_id": session_id}).json()["exists"] is False
+        assert client.get("/session-cache/beginner_mode", params={"session_id": session_id}).json()["exists"] is False
+
+        # Seed legacy empty caches on disk and verify get_session_cache ignores them and generation recovers
+        repo.save_cache("summary", {"summary": ""}, session_id)
+        repo.save_cache("exam_notes", {"notes": {"important_topics": [], "key_concepts": []}}, session_id)
+        repo.save_cache("beginner_mode", {"guide": {"simplified_explanation": {"paragraphs": []}}}, session_id)
+        assert client.get("/session-cache/exam_notes", params={"session_id": session_id}).json()["exists"] is False
+
+        mode["empty"] = False
+        assert client.post("/generate-summary", json={"session_id": session_id}).status_code == 200
+        assert client.post("/generate-exam-notes", json={"session_id": session_id}).status_code == 200
+        assert client.post("/generate-beginner-mode", json={"session_id": session_id}).status_code == 200
+
+
+def test_study_frontend_markdown_table_and_workspace_assets(tmp_path, fake_embeddings):
+    app, _, _ = _build_test_client(tmp_path, fake_embeddings, lambda req: "ok")
+    with TestClient(app) as client:
+        page = client.get("/study")
+        assert page.status_code == 200
+        assert "app.js?v=7" in page.text
+        assert "style.css?v=5" in page.text
+
+        js_resp = client.get("/static/js/app.js")
+        assert js_resp.status_code == 200
+        assert "markdown-table-wrap" in js_resp.text
+        assert "runWorkspaceGeneration" in js_resp.text
+        assert "hasValidExamNotes" in js_resp.text
+        assert "hasValidBeginnerGuide" in js_resp.text
+
+        css_resp = client.get("/static/css/style.css")
+        assert css_resp.status_code == 200
+        assert ".markdown-table" in css_resp.text
+        assert ".markdown-table-wrap" in css_resp.text

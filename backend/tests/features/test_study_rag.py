@@ -18,10 +18,17 @@ from features.study.prompts import (
     RAG_TASK_CONFIG,
     SUMMARY_PROMPT,
     SUMMARY_TASK_CONFIG,
+    is_valid_beginner_guide,
+    is_valid_exam_notes,
     normalize_beginner_guide,
     normalize_exam_notes,
 )
-from features.study.rag import build_retrieval_query, create_faiss_index, search_similar_chunks
+from features.study.rag import (
+    batch_chunks_for_hierarchical_summary,
+    build_retrieval_query,
+    create_faiss_index,
+    search_similar_chunks,
+)
 from features.study.repository import StudySessionRepository
 
 
@@ -172,3 +179,39 @@ def test_study_repository_persistence_reload_and_expiry(tmp_path):
     repo_reader.cleanup_expired_sessions()
     assert repo_reader.load_metadata(expired_id) is None
     assert repo_reader.load_metadata(active_id) is not None
+
+
+def test_hierarchical_batching_preserves_all_chunks_and_metadata():
+    chunks = [
+        {
+            "chunk_id": idx,
+            "document": "handbook.pdf",
+            "section": f"Topic {idx}",
+            "page": idx + 1,
+            "content": f"Detailed body content for chunk {idx} explaining topic {idx}. " * 12,
+        }
+        for idx in range(51)
+    ]
+    batches = batch_chunks_for_hierarchical_summary(chunks, batch_char_limit=2200)
+    assert len(batches) > 5
+    joined = "\n".join(batches)
+    for idx in (0, 15, 25, 40, 50):
+        assert f"Detailed body content for chunk {idx}" in joined
+        assert f"Section: Topic {idx} | Page: {idx + 1}" in joined
+
+
+def test_json_parser_and_study_schema_validation():
+    wrapped = parse_json_response(
+        "<think>organizing topics</think>\nHere is the JSON:\n```json\n"
+        '{"notes": {"important_topics": [{"title": "Trees", "explanation": "Hierarchy", "points": ["Root", "Leaf"]}]}}\n'
+        "```"
+    )
+    normalized_notes = normalize_exam_notes(wrapped)
+    assert is_valid_exam_notes(normalized_notes) is True
+    assert normalized_notes["important_topics"][0]["title"] == "Trees"
+
+    empty_notes = normalize_exam_notes({})
+    assert is_valid_exam_notes(empty_notes) is False
+
+    empty_guide = normalize_beginner_guide({"topic": "Empty"})
+    assert is_valid_beginner_guide(empty_guide) is False

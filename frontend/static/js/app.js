@@ -17,8 +17,36 @@ let latestSummaryText = "";
 let latestExamNotes = null;
 let latestBeginnerGuide = null;
 let isUploadingStudyPdf = false;
+const activeWorkspaceRequests = {
+    summary: null,
+    exam: null,
+    beginner: null
+};
 const SESSION_STORAGE_KEY = "careermind_session_id";
 const NEW_CHAT_STORAGE_VALUE = "new_chat";
+
+const hasValidSummaryText = summaryText =>
+    Boolean(String(summaryText || "").trim());
+
+const hasValidExamNotes = notes => {
+    if (!notes || typeof notes !== "object") return false;
+    const hasTopics = Array.isArray(notes.important_topics) && notes.important_topics.length > 0;
+    const hasConcepts = Array.isArray(notes.key_concepts) && notes.key_concepts.length > 0;
+    const pq = notes.practice_questions || {};
+    const hasQuestions = ["three_mark", "five_mark", "long"].some(
+        key => Array.isArray(pq[key]) && pq[key].length > 0
+    );
+    return hasTopics || (hasConcepts && hasQuestions);
+};
+
+const hasValidBeginnerGuide = guide => {
+    if (!guide || typeof guide !== "object") return false;
+    const paragraphs = guide.simplified_explanation?.paragraphs;
+    const hasParagraphs = Array.isArray(paragraphs) && paragraphs.some(p => String(p || "").trim());
+    const hasSteps = Array.isArray(guide.how_it_works) && guide.how_it_works.length > 0;
+    const hasExamples = Array.isArray(guide.examples) && guide.examples.length > 0;
+    return hasParagraphs && (hasSteps || hasExamples || (Array.isArray(guide.takeaways) && guide.takeaways.length > 0));
+};
 
 const escapeHtml = value =>
     String(value ?? "")
@@ -58,10 +86,19 @@ const getCachedStudyContent = async cacheName => {
             session_id: studyDocumentState.sessionId
         });
 
-    const response =
-        await fetch(`/session-cache/${cacheName}?${params.toString()}`);
+    try {
+        const response =
+            await fetch(`/session-cache/${cacheName}?${params.toString()}`);
 
-    return response.json();
+        const data = await parseJsonSafely(response);
+        if (!response.ok || data.error) {
+            return { exists: false };
+        }
+        return data;
+    } catch (error) {
+        console.error(error);
+        return { exists: false };
+    }
 };
 
 const loadSessionChatHistory = async sessionId => {
@@ -451,12 +488,14 @@ const loadRecentSessions = async () => {
 const loadGeneratedWorkspaceCachesForActiveSession = async () => {
 
     latestSummaryText = "";
+    latestExamNotes = null;
+    latestBeginnerGuide = null;
 
     if (!studyDocumentState.sessionId) return;
 
     try {
 
-        const [summaryData] =
+        const [summaryData, examData, beginnerData] =
             await Promise.all([
                 getCachedStudyContent("summary"),
                 getCachedStudyContent("exam_notes"),
@@ -464,13 +503,25 @@ const loadGeneratedWorkspaceCachesForActiveSession = async () => {
             ]);
 
         latestSummaryText =
-            summaryData.exists
-                ? summaryData.summary || ""
+            summaryData.exists && hasValidSummaryText(summaryData.summary)
+                ? summaryData.summary
                 : "";
+
+        latestExamNotes =
+            examData.exists && hasValidExamNotes(examData.notes)
+                ? examData.notes
+                : null;
+
+        latestBeginnerGuide =
+            beginnerData.exists && hasValidBeginnerGuide(beginnerData.guide)
+                ? beginnerData.guide
+                : null;
 
     } catch (error) {
 
         latestSummaryText = "";
+        latestExamNotes = null;
+        latestBeginnerGuide = null;
         console.error(error);
     }
 };
@@ -1029,55 +1080,163 @@ const createWorkspaceCard = ({
     return card;
 };
 
+const splitMarkdownTableRow = rowLine => {
+    let trimmed = String(rowLine || "").trim();
+    if (trimmed.startsWith("|")) {
+        trimmed = trimmed.slice(1);
+    }
+    if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) {
+        trimmed = trimmed.slice(0, -1);
+    }
+
+    const cells = [];
+    let current = "";
+    for (let i = 0; i < trimmed.length; i += 1) {
+        const ch = trimmed[i];
+        if (ch === "\\" && i + 1 < trimmed.length && trimmed[i + 1] === "|") {
+            current += "|";
+            i += 1;
+        } else if (ch === "|") {
+            cells.push(current.trim());
+            current = "";
+        } else {
+            current += ch;
+        }
+    }
+    cells.push(current.trim());
+    return cells;
+};
+
+const isMarkdownTableSeparator = line => {
+    const trimmed = String(line || "").trim();
+    if (!trimmed.includes("-") || !trimmed.includes("|")) return false;
+    const cells = splitMarkdownTableRow(trimmed);
+    return cells.length > 0 && cells.every(cell => /^:?-{2,}:?$/.test(cell));
+};
+
+const getMarkdownTableAlignments = separatorLine =>
+    splitMarkdownTableRow(separatorLine).map(cell => {
+        const left = cell.startsWith(":");
+        const right = cell.endsWith(":");
+        if (left && right) return "center";
+        if (right) return "right";
+        return "left";
+    });
+
+const formatMathDisplayText = expression =>
+    String(expression || "")
+        .replace(/\\times\b/g, "×")
+        .replace(/\\cdot\b/g, "·")
+        .replace(/\\div\b/g, "÷")
+        .replace(/\\pm\b/g, "±")
+        .replace(/\\leq\b/g, "≤")
+        .replace(/\\geq\b/g, "≥")
+        .replace(/\\neq\b/g, "≠")
+        .replace(/\\approx\b/g, "≈")
+        .replace(/\\rightarrow\b|\\to\b/g, "→")
+        .replace(/\\leftarrow\b/g, "←")
+        .replace(/\\Rightarrow\b/g, "⇒")
+        .replace(/\\infty\b/g, "∞")
+        .replace(/\\sum\b/g, "∑")
+        .replace(/\\prod\b/g, "∏")
+        .replace(/\\sqrt\s*\{([^{}]+)\}/g, "√($1)")
+        .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, "($1) / ($2)")
+        .replace(/\\alpha\b/g, "α")
+        .replace(/\\beta\b/g, "β")
+        .replace(/\\gamma\b/g, "γ")
+        .replace(/\\delta\b/g, "δ")
+        .replace(/\\theta\b/g, "θ")
+        .replace(/\\lambda\b/g, "λ")
+        .replace(/\\mu\b/g, "μ")
+        .replace(/\\sigma\b/g, "σ")
+        .replace(/\\pi\b/g, "π")
+        .trim();
+
 const appendInlineMarkdown = (element, text) => {
 
     const pattern =
-        /(\*\*[^*]+\*\*|`[^`]+`)/g;
+        /(`[^`\n]+`|\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w)|\\\([^)\n]+\\\)|\$(?!\d+(?:[.,]\d+)?(?:\s|$))[^$\n]+\$)/g;
 
-    const parts =
-        String(text || "")
-            .split(pattern);
+    const input = String(text || "");
+    let lastIndex = 0;
+    let match = pattern.exec(input);
 
-    parts.forEach(part => {
-
-        if (!part) return;
-
-        if (
-            part.startsWith("**") &&
-            part.endsWith("**")
-        ) {
-
-            const strong =
-                document.createElement("strong");
-
-            strong.textContent =
-                part.slice(2, -2);
-
-            element.appendChild(strong);
-
-            return;
+    while (match) {
+        if (match.index > lastIndex) {
+            element.appendChild(
+                document.createTextNode(input.slice(lastIndex, match.index))
+            );
         }
 
-        if (
-            part.startsWith("`") &&
-            part.endsWith("`")
-        ) {
+        const token = match[0];
 
-            const code =
-                document.createElement("code");
-
-            code.textContent =
-                part.slice(1, -1);
-
+        if (token.startsWith("`") && token.endsWith("`")) {
+            const code = document.createElement("code");
+            code.textContent = token.slice(1, -1);
             element.appendChild(code);
-
-            return;
+        } else if (token.startsWith("***") && token.endsWith("***")) {
+            const strong = document.createElement("strong");
+            const em = document.createElement("em");
+            em.textContent = token.slice(3, -3);
+            strong.appendChild(em);
+            element.appendChild(strong);
+        } else if (
+            (token.startsWith("**") && token.endsWith("**")) ||
+            (token.startsWith("__") && token.endsWith("__"))
+        ) {
+            const strong = document.createElement("strong");
+            appendInlineMarkdown(strong, token.slice(2, -2));
+            element.appendChild(strong);
+        } else if (
+            (token.startsWith("*") && token.endsWith("*")) ||
+            (token.startsWith("_") && token.endsWith("_"))
+        ) {
+            const em = document.createElement("em");
+            appendInlineMarkdown(em, token.slice(1, -1));
+            element.appendChild(em);
+        } else if (token.startsWith("\\(") && token.endsWith("\\)")) {
+            const math = document.createElement("span");
+            math.className = "math-inline";
+            math.textContent = formatMathDisplayText(token.slice(2, -2));
+            element.appendChild(math);
+        } else if (token.startsWith("$") && token.endsWith("$")) {
+            const math = document.createElement("span");
+            math.className = "math-inline";
+            math.textContent = formatMathDisplayText(token.slice(1, -1));
+            element.appendChild(math);
+        } else {
+            element.appendChild(document.createTextNode(token));
         }
 
+        lastIndex = pattern.lastIndex;
+        match = pattern.exec(input);
+    }
+
+    if (lastIndex < input.length) {
         element.appendChild(
-            document.createTextNode(part)
+            document.createTextNode(input.slice(lastIndex))
         );
-    });
+    }
+};
+
+const isMarkdownBlockStart = (lines, idx) => {
+    const trimmed = String(lines[idx] || "").trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith("```")) return true;
+    if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) return true;
+    if (/^(#{1,6})\s+(.+)$/.test(trimmed)) return true;
+    if (/^(?:[-*_])(?:\s*\1){2,}$/.test(trimmed)) return true;
+    if (trimmed.startsWith(">")) return true;
+    if (/^[-*+]\s+(.+)$/.test(trimmed)) return true;
+    if (/^\d+[.)]\s+(.+)$/.test(trimmed)) return true;
+    if (
+        trimmed.includes("|") &&
+        idx + 1 < lines.length &&
+        isMarkdownTableSeparator(lines[idx + 1])
+    ) {
+        return true;
+    }
+    return false;
 };
 
 const appendMarkdownContent = (element, markdown) => {
@@ -1164,8 +1323,40 @@ const appendMarkdownContent = (element, markdown) => {
             continue;
         }
 
+        if (trimmed.startsWith("$$") || trimmed.startsWith("\\[")) {
+            const isBracket = trimmed.startsWith("\\[");
+            const closeToken = isBracket ? "\\]" : "$$";
+            const mathLines = [];
+
+            if (trimmed.length > 2 && trimmed.endsWith(closeToken)) {
+                mathLines.push(trimmed.slice(2, -2).trim());
+                index += 1;
+            } else {
+                const firstRemainder = trimmed.slice(2).trim();
+                if (firstRemainder) mathLines.push(firstRemainder);
+                index += 1;
+                while (index < lines.length) {
+                    const currentTrimmed = lines[index].trim();
+                    if (currentTrimmed.endsWith(closeToken)) {
+                        const closingBody = currentTrimmed.slice(0, -2).trim();
+                        if (closingBody) mathLines.push(closingBody);
+                        index += 1;
+                        break;
+                    }
+                    mathLines.push(lines[index]);
+                    index += 1;
+                }
+            }
+
+            const mathBlock = document.createElement("div");
+            mathBlock.className = "math-block";
+            mathBlock.textContent = formatMathDisplayText(mathLines.join(" "));
+            element.appendChild(mathBlock);
+            continue;
+        }
+
         const headingMatch =
-            trimmed.match(/^(#{1,3})\s+(.+)$/);
+            trimmed.match(/^(#{1,6})\s+(.+)$/);
 
         if (headingMatch) {
 
@@ -1183,6 +1374,77 @@ const appendMarkdownContent = (element, markdown) => {
 
             index += 1;
 
+            continue;
+        }
+
+        if (/^(?:[-*_])(?:\s*\1){2,}$/.test(trimmed)) {
+            const hr = document.createElement("hr");
+            hr.className = "markdown-divider";
+            element.appendChild(hr);
+            index += 1;
+            continue;
+        }
+
+        if (
+            trimmed.includes("|") &&
+            index + 1 < lines.length &&
+            isMarkdownTableSeparator(lines[index + 1])
+        ) {
+            const headerCells = splitMarkdownTableRow(trimmed);
+            const alignments = getMarkdownTableAlignments(lines[index + 1]);
+            index += 2;
+
+            const bodyRows = [];
+            while (index < lines.length) {
+                const rowTrimmed = lines[index].trim();
+                if (!rowTrimmed || !rowTrimmed.includes("|")) {
+                    break;
+                }
+                if (isMarkdownBlockStart(lines, index) && !rowTrimmed.startsWith("|")) {
+                    break;
+                }
+                bodyRows.push(splitMarkdownTableRow(rowTrimmed));
+                index += 1;
+            }
+
+            const tableWrap = document.createElement("div");
+            tableWrap.className = "markdown-table-wrap";
+
+            const table = document.createElement("table");
+            table.className = "markdown-table";
+
+            const thead = document.createElement("thead");
+            const headerRowEl = document.createElement("tr");
+            headerCells.forEach((cellText, colIdx) => {
+                const th = document.createElement("th");
+                if (alignments[colIdx]) {
+                    th.style.textAlign = alignments[colIdx];
+                }
+                appendInlineMarkdown(th, cellText);
+                headerRowEl.appendChild(th);
+            });
+            thead.appendChild(headerRowEl);
+            table.appendChild(thead);
+
+            if (bodyRows.length > 0) {
+                const tbody = document.createElement("tbody");
+                bodyRows.forEach(rowCells => {
+                    const rowEl = document.createElement("tr");
+                    for (let colIdx = 0; colIdx < headerCells.length; colIdx += 1) {
+                        const td = document.createElement("td");
+                        if (alignments[colIdx]) {
+                            td.style.textAlign = alignments[colIdx];
+                        }
+                        appendInlineMarkdown(td, rowCells[colIdx] || "");
+                        rowEl.appendChild(td);
+                    }
+                    tbody.appendChild(rowEl);
+                });
+                table.appendChild(tbody);
+            }
+
+            tableWrap.appendChild(table);
+            element.appendChild(tableWrap);
             continue;
         }
 
@@ -1218,10 +1480,10 @@ const appendMarkdownContent = (element, markdown) => {
         }
 
         const unorderedMatch =
-            trimmed.match(/^[-*]\s+(.+)$/);
+            trimmed.match(/^[-*+]\s+(.+)$/);
 
         const orderedMatch =
-            trimmed.match(/^\d+\.\s+(.+)$/);
+            trimmed.match(/^\d+[.)]\s+(.+)$/);
 
         if (unorderedMatch || orderedMatch) {
 
@@ -1240,8 +1502,8 @@ const appendMarkdownContent = (element, markdown) => {
 
                 const itemMatch =
                     isOrdered
-                        ? itemLine.match(/^\d+\.\s+(.+)$/)
-                        : itemLine.match(/^[-*]\s+(.+)$/);
+                        ? itemLine.match(/^\d+[.)]\s+(.+)$/)
+                        : itemLine.match(/^[-*+]\s+(.+)$/);
 
                 if (!itemMatch) break;
 
@@ -1270,14 +1532,7 @@ const appendMarkdownContent = (element, markdown) => {
             const paragraphLine =
                 lines[index].trim();
 
-            if (
-                !paragraphLine ||
-                paragraphLine.startsWith("```") ||
-                paragraphLine.startsWith(">") ||
-                paragraphLine.match(/^(#{1,3})\s+(.+)$/) ||
-                paragraphLine.match(/^[-*]\s+(.+)$/) ||
-                paragraphLine.match(/^\d+\.\s+(.+)$/)
-            ) {
+            if (isMarkdownBlockStart(lines, index)) {
 
                 break;
             }
@@ -1655,6 +1910,77 @@ const renderSimpleWorkspace = ({
     }
 };
 
+const getInMemoryWorkspaceData = workspaceKey => {
+    if (workspaceKey === "summary") {
+        return hasValidSummaryText(latestSummaryText) ? { summary: latestSummaryText } : null;
+    }
+    if (workspaceKey === "exam") {
+        return hasValidExamNotes(latestExamNotes) ? { notes: latestExamNotes } : null;
+    }
+    if (workspaceKey === "beginner") {
+        return hasValidBeginnerGuide(latestBeginnerGuide) ? { guide: latestBeginnerGuide } : null;
+    }
+    return null;
+};
+
+const runWorkspaceGeneration = async ({
+    workspaceKey,
+    cacheName,
+    endpoint,
+    sessionId,
+    validatePayload,
+    fallbackError
+}) => {
+    const existingData = getInMemoryWorkspaceData(workspaceKey);
+    if (existingData && validatePayload(existingData)) {
+        return existingData;
+    }
+
+    const existingFlight = activeWorkspaceRequests[workspaceKey];
+    if (existingFlight && existingFlight.sessionId === sessionId) {
+        return existingFlight.promise;
+    }
+
+    const requestPromise = (async () => {
+        const cachedData = await getCachedStudyContent(cacheName);
+        if (cachedData.exists && validatePayload(cachedData)) {
+            return cachedData;
+        }
+
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                session_id: sessionId
+            })
+        });
+
+        const data = await parseJsonSafely(response);
+        if (!response.ok || data.error) {
+            throw new Error(data.error || fallbackError);
+        }
+        if (!validatePayload(data)) {
+            throw new Error(fallbackError);
+        }
+        return data;
+    })();
+
+    activeWorkspaceRequests[workspaceKey] = {
+        sessionId,
+        promise: requestPromise
+    };
+
+    try {
+        return await requestPromise;
+    } finally {
+        if (activeWorkspaceRequests[workspaceKey]?.promise === requestPromise) {
+            activeWorkspaceRequests[workspaceKey] = null;
+        }
+    }
+};
+
 const renderSummaryWorkspace = async () => {
 
     activeWorkspace = "summary";
@@ -1698,66 +2024,63 @@ const renderSummaryWorkspace = async () => {
     const summaryContent =
         document.getElementById("summaryContent");
 
+    if (!summaryContent) return;
+
+    const requestSessionId = studyDocumentState.sessionId;
+    if (!requestSessionId) {
+        renderErrorState(
+            summaryContent,
+            "Please upload or select a document session before generating a summary.",
+            "No active document"
+        );
+        return;
+    }
+
+    const cachedMemory = getInMemoryWorkspaceData("summary");
+    if (cachedMemory) {
+        renderSummary(cachedMemory.summary);
+        return;
+    }
+
+    const loadingState =
+        renderSummaryLoadingState(summaryContent);
+
     try {
 
-        const cachedData =
-            await getCachedStudyContent("summary");
+        const data = await runWorkspaceGeneration({
+            workspaceKey: "summary",
+            cacheName: "summary",
+            endpoint: "/generate-summary",
+            sessionId: requestSessionId,
+            validatePayload: payload => hasValidSummaryText(payload?.summary),
+            fallbackError: "Unable to generate summary."
+        });
 
-        if (cachedData.exists) {
-
-            latestSummaryText =
-                cachedData.summary || "";
-
-            renderSummary(latestSummaryText);
-
+        if (activeWorkspace !== "summary" || studyDocumentState.sessionId !== requestSessionId) {
             return;
         }
 
-        const loadingState =
-            renderSummaryLoadingState(summaryContent);
-
-        const response =
-            await fetch("/generate-summary", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    session_id: studyDocumentState.sessionId
-                })
-            });
-
-        const data =
-            await parseJsonSafely(response);
-
         if (loadingState) {
-
             loadingState.remove();
         }
 
-        if (!response.ok || data.error) {
-
-            renderErrorState(
-                summaryContent,
-                data.error || "Unable to generate summary.",
-                "Summary unavailable"
-            );
-
-            return;
-        }
-
-        latestSummaryText =
-            data.summary || "";
-
+        latestSummaryText = data.summary || "";
         renderSummary(latestSummaryText);
 
     } catch (error) {
 
+        if (loadingState) {
+            loadingState.remove();
+        }
         removeWorkspaceNode("summaryLoadingState");
+
+        if (activeWorkspace !== "summary" || studyDocumentState.sessionId !== requestSessionId) {
+            return;
+        }
 
         renderErrorState(
             summaryContent,
-            "Failed to generate summary.",
+            error?.message || "Failed to generate summary.",
             "Summary unavailable"
         );
 
@@ -1781,51 +2104,45 @@ const renderExamWorkspace = async () => {
     const examContent =
         document.getElementById("examContent");
 
+    if (!examContent) return;
+
     renderExamSnapshot(examContent);
+
+    const requestSessionId = studyDocumentState.sessionId;
+    if (!requestSessionId) {
+        renderExamErrorState(
+            examContent,
+            "Please upload or select a document session before generating exam notes."
+        );
+        return;
+    }
+
+    const cachedMemory = getInMemoryWorkspaceData("exam");
+    if (cachedMemory) {
+        renderExamNotes(cachedMemory.notes);
+        return;
+    }
+
+    const loadingState =
+        renderExamLoadingState(examContent);
 
     try {
 
-        const cachedData =
-            await getCachedStudyContent("exam_notes");
+        const data = await runWorkspaceGeneration({
+            workspaceKey: "exam",
+            cacheName: "exam_notes",
+            endpoint: "/generate-exam-notes",
+            sessionId: requestSessionId,
+            validatePayload: payload => hasValidExamNotes(payload?.notes),
+            fallbackError: "Unable to generate exam notes."
+        });
 
-        if (cachedData.exists) {
-
-            latestExamNotes = cachedData.notes;
-            renderExamNotes(cachedData.notes);
-
+        if (activeWorkspace !== "exam" || studyDocumentState.sessionId !== requestSessionId) {
             return;
         }
-
-        const loadingState =
-            renderExamLoadingState(examContent);
-
-        const response =
-            await fetch("/generate-exam-notes", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    session_id: studyDocumentState.sessionId
-                })
-            });
-
-        const data =
-            await parseJsonSafely(response);
 
         if (loadingState) {
-
             loadingState.remove();
-        }
-
-        if (!response.ok || data.error) {
-
-            renderExamErrorState(
-                examContent,
-                data.error || "Unable to generate exam notes."
-            );
-
-            return;
         }
 
         latestExamNotes = data.notes;
@@ -1833,11 +2150,18 @@ const renderExamWorkspace = async () => {
 
     } catch (error) {
 
+        if (loadingState) {
+            loadingState.remove();
+        }
         removeWorkspaceNode("examLoadingState");
+
+        if (activeWorkspace !== "exam" || studyDocumentState.sessionId !== requestSessionId) {
+            return;
+        }
 
         renderExamErrorState(
             examContent,
-            "Failed to generate exam notes."
+            error?.message || "Failed to generate exam notes."
         );
 
         console.error(error);
@@ -1862,50 +2186,42 @@ const renderBeginnerWorkspace = async () => {
 
     if (!beginnerContent) return;
 
+    const requestSessionId = studyDocumentState.sessionId;
+    if (!requestSessionId) {
+        renderErrorState(
+            beginnerContent,
+            "Please upload or select a document session before opening Beginner Mode.",
+            "No active document"
+        );
+        return;
+    }
+
+    const cachedMemory = getInMemoryWorkspaceData("beginner");
+    if (cachedMemory) {
+        renderBeginnerContent(cachedMemory.guide);
+        return;
+    }
+
+    const loadingState =
+        renderBeginnerLoadingState(beginnerContent);
+
     try {
 
-        const cachedData =
-            await getCachedStudyContent("beginner_mode");
+        const data = await runWorkspaceGeneration({
+            workspaceKey: "beginner",
+            cacheName: "beginner_mode",
+            endpoint: "/generate-beginner-mode",
+            sessionId: requestSessionId,
+            validatePayload: payload => hasValidBeginnerGuide(payload?.guide),
+            fallbackError: "Unable to generate beginner guide."
+        });
 
-        if (cachedData.exists) {
-
-            latestBeginnerGuide = cachedData.guide;
-            renderBeginnerContent(cachedData.guide);
-
+        if (activeWorkspace !== "beginner" || studyDocumentState.sessionId !== requestSessionId) {
             return;
         }
-
-        const loadingState =
-            renderBeginnerLoadingState(beginnerContent);
-
-        const response =
-            await fetch("/generate-beginner-mode", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    session_id: studyDocumentState.sessionId
-                })
-            });
-
-        const data =
-            await parseJsonSafely(response);
 
         if (loadingState) {
-
             loadingState.remove();
-        }
-
-        if (!response.ok || data.error) {
-
-            renderErrorState(
-                beginnerContent,
-                data.error || "Unable to generate beginner guide.",
-                "Beginner guide unavailable"
-            );
-
-            return;
         }
 
         latestBeginnerGuide = data.guide;
@@ -1913,11 +2229,18 @@ const renderBeginnerWorkspace = async () => {
 
     } catch (error) {
 
+        if (loadingState) {
+            loadingState.remove();
+        }
         removeWorkspaceNode("beginnerLoadingState");
+
+        if (activeWorkspace !== "beginner" || studyDocumentState.sessionId !== requestSessionId) {
+            return;
+        }
 
         renderErrorState(
             beginnerContent,
-            "Failed to generate beginner guide.",
+            error?.message || "Failed to generate beginner guide.",
             "Beginner guide unavailable"
         );
 
@@ -2456,6 +2779,16 @@ const renderSummary = summaryText => {
         document.getElementById("summaryContent");
 
     if (!summaryContent) return;
+
+    if (!hasValidSummaryText(summaryText)) {
+        summaryContent.replaceChildren();
+        renderErrorState(
+            summaryContent,
+            "Summary content was empty. Please try regenerating the summary.",
+            "Summary unavailable"
+        );
+        return;
+    }
 
     summaryContent.replaceChildren();
 
@@ -3230,8 +3563,17 @@ const renderExamNotes = notes => {
 
     if (!examContent) return;
 
-    const revisionNotes =
-        notes || getFallbackExamNotes();
+    if (!hasValidExamNotes(notes)) {
+        examContent.replaceChildren();
+        renderExamSnapshot(examContent, null);
+        renderExamErrorState(
+            examContent,
+            "Generated exam notes were incomplete. Please try again."
+        );
+        return;
+    }
+
+    const revisionNotes = notes;
 
     examContent.replaceChildren();
 
@@ -3688,8 +4030,17 @@ const renderBeginnerContent = guide => {
 
     if (!beginnerContent) return;
 
-    const learningGuide =
-        guide || getFallbackBeginnerGuide();
+    if (!hasValidBeginnerGuide(guide)) {
+        beginnerContent.replaceChildren();
+        renderErrorState(
+            beginnerContent,
+            "Generated beginner guide was incomplete. Please try again.",
+            "Beginner guide unavailable"
+        );
+        return;
+    }
+
+    const learningGuide = guide;
 
     const snapshot =
         renderBeginnerLearningSnapshot(

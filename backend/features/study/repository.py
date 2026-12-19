@@ -222,3 +222,23 @@ class StudySessionRepository:
         path = self.get_session_file_path(session_id, filename)
         if path:
             write_json_file(path, data)
+
+    def load_document_synthesis(self, session_id: str | None) -> str | None:
+        path = self.get_session_file_path(session_id, "synthesis.json")
+        if not path:
+            return None
+        data = read_json_file(path)
+        if isinstance(data, dict):
+            synthesis = str(data.get("synthesis") or "").strip()
+            return synthesis or None
+        return None
+
+    def save_document_synthesis(self, session_id: str | None, synthesis: str) -> None:
+        if not self.is_valid_session_id(session_id):
+            return
+        cleaned = (synthesis or "").strip()
+        if not cleaned:
+            return
+        path = self.get_session_file_path(session_id, "synthesis.json")
+        if path:
+            write_json_file(path, {"synthesis": cleaned})
