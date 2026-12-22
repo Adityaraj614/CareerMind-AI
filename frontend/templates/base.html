@@ -28,15 +28,17 @@
     <!-- ========================= -->
 
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}?v=5">
+    {% block extra_head %}{% endblock %}
 
 </head>
 
-<body{% if request.url.path == '/study' %} class="study-page"{% endif %}>
+<body{% if request.url.path == '/study' %} class="study-page"{% elif request.url.path == '/notes' %} class="study-v2-page"{% endif %}>
 
     <!-- ========================= -->
     <!-- NAVBAR -->
     <!-- ========================= -->
 
+    {% if request.url.path != '/notes' %}
     <nav class="navbar">
 
         <!-- LOGO -->
@@ -72,6 +74,7 @@
         </div>
 
     </nav>
+    {% endif %}
 
     <!-- ========================= -->
     <!-- MAIN CONTENT -->
@@ -101,6 +104,7 @@
     <!-- ========================= -->
 
     <script src="{{ url_for('static', path='js/app.js') }}?v=7"></script>
+    {% block extra_scripts %}{% endblock %}
 
 </body>
 

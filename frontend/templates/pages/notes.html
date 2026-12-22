@@ -1,177 +1,719 @@
 {% extends "base.html" %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='css/pages/study_v2.css') }}?v=5">
+{% endblock %}
+
 {% block content %}
+<div class="v2-app" id="studyV2App" data-destination="library" data-sidebar-collapsed="false">
 
-<section class="notes-page">
+    <!-- Collapsible Left Sidebar (Primary Navigation) -->
+    <aside class="v2-sidebar" id="v2Sidebar" aria-label="Study V2 navigation">
+        <div class="v2-sidebar-top">
+            <a href="/" class="v2-sidebar-brand" title="CareerMind AI — Home">
+                <span class="v2-brand-mark" aria-hidden="true">CM</span>
+                <span class="v2-sidebar-text v2-brand-wordmark">CareerMind AI</span>
+            </a>
 
-    <!-- HEADER -->
-
-    <div class="notes-header">
-
-        <div>
-
-            <p class="section-label">
-                KNOWLEDGE ARCHIVE
-            </p>
-
-            <h1>
-                Saved Notes
-            </h1>
-
-            <p>
-                Store AI-generated summaries, resume reports,
-                and structured learning insights.
-            </p>
-
+            <button
+                type="button"
+                class="v2-sidebar-collapse-btn"
+                id="v2ToggleSidebarBtn"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+            </button>
         </div>
 
-        <!-- EXPORT BUTTON -->
+        <nav class="v2-nav-group" aria-label="Primary navigation">
+            <button type="button" class="v2-nav-item is-active" data-v2-dest="library" title="Library">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                <span class="v2-sidebar-text">Library</span>
+            </button>
 
-        <button class="export-btn">
-            Export PDF
-        </button>
+            <button type="button" class="v2-nav-item" data-v2-dest="workspace" title="Study Workspace">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+                <span class="v2-sidebar-text">Study Workspace</span>
+            </button>
 
+            <button type="button" class="v2-nav-item" data-v2-dest="ai" title="AI Workspace">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2L12 3z"/></svg>
+                <span class="v2-sidebar-text">AI Workspace</span>
+            </button>
+        </nav>
+
+        <div class="v2-nav-sublist" id="v2AiSidebarModes">
+            <p class="v2-nav-label">AI Modes</p>
+            <button type="button" class="v2-subnav-item is-active" data-v2-ai-mode="tutor" title="AI Tutor">
+                <span class="v2-dot"></span>
+                <span>AI Tutor</span>
+            </button>
+            <button type="button" class="v2-subnav-item" data-v2-ai-mode="materials" title="Study Materials">
+                <span class="v2-dot"></span>
+                <span>Study Materials</span>
+            </button>
+            <button type="button" class="v2-subnav-item" data-v2-ai-mode="practice" title="Learn &amp; Practice">
+                <span class="v2-dot"></span>
+                <span>Learn &amp; Practice</span>
+            </button>
+        </div>
+
+        <div class="v2-sidebar-chats" id="v2SidebarChats">
+            <div class="v2-sidebar-section-head">
+                <p class="v2-nav-label">Previous Chats</p>
+                <button type="button" class="v2-link-mini" id="v2NewTutorChatBtn" title="Start a new AI Tutor conversation">
+                    + New
+                </button>
+            </div>
+            <div class="v2-chat-history-scroll" id="v2ChatHistoryList"></div>
+        </div>
+    </aside>
+
+    <!-- Main Shell -->
+    <div class="v2-main-shell">
+
+        <!-- Compact Global Toolbar -->
+        <header class="v2-toolbar">
+            <div class="v2-toolbar-left" id="v2ToolbarWorkspaceContext">
+                <div class="v2-breadcrumb">
+                    <span class="v2-crumb-dest" id="v2CrumbDestination">Study Workspace</span>
+                    <span class="v2-crumb-sep">/</span>
+                    <span class="v2-crumb-doc" id="v2CrumbDocument">Deep Learning &amp; Optimization.pdf</span>
+                </div>
+            </div>
+
+            <div class="v2-toolbar-actions">
+                <!-- Workspace-only editing actions (hidden in Library view) -->
+                <div class="v2-toolbar-workspace-tools" id="v2ToolbarWorkspaceTools">
+                    <button
+                        type="button"
+                        class="v2-tool-btn"
+                        id="v2ToolbarSearchBtn"
+                        data-tooltip="Search Library & Notes (Ctrl+K)"
+                        aria-label="Search documents, notes, and materials"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+                    </button>
+
+                    <div class="v2-save-group">
+                        <button
+                            type="button"
+                            class="v2-tool-btn"
+                            id="v2ToolbarSaveBtn"
+                            data-tooltip="Save workspace locally (Prototype)"
+                            aria-label="Save workspace locally"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
+                        </button>
+                        <span class="v2-save-pill is-saved" id="v2GlobalSaveStatus">Saved locally</span>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="v2-tool-btn"
+                        id="v2ToolbarUndoBtn"
+                        data-tooltip="Undo note edit (Ctrl+Z)"
+                        aria-label="Undo note edit"
+                        disabled
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="v2-tool-btn"
+                        id="v2ToolbarRedoBtn"
+                        data-tooltip="Redo note edit (Ctrl+Y)"
+                        aria-label="Redo note edit"
+                        disabled
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+                    </button>
+                </div>
+
+                <!-- Workspace Layout Customization (kept in Library & Workspaces) -->
+                <div class="v2-popover-anchor">
+                    <button
+                        type="button"
+                        class="v2-tool-btn"
+                        id="v2ToolbarLayoutBtn"
+                        data-tooltip="Customize workspace layout"
+                        aria-label="Customize workspace layout"
+                        aria-expanded="false"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
+                    </button>
+
+                    <div class="v2-popover-menu" id="v2LayoutMenu" hidden>
+                        <div class="v2-popover-title">Workspace Layout</div>
+
+                        <div class="v2-popover-section">
+                            <span class="v2-popover-label">Preset Mode</span>
+                            <div class="v2-menu-stack">
+                                <button type="button" class="v2-menu-option is-active" data-layout-preset="split">Split (Reader + Notes)</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="wide-reader">Reader Priority (65 / 35)</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="wide-notes">Notes Priority (35 / 65)</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="focus-reader">Focus: PDF Reader</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="focus-notes">Focus: Notes Editor</button>
+                            </div>
+                        </div>
+
+                        <div class="v2-popover-section">
+                            <span class="v2-popover-label">Panels &amp; Arrangement</span>
+                            <label class="v2-toggle-row">
+                                <span>Show PDF Reader</span>
+                                <input type="checkbox" id="v2ToggleReaderCheck" checked>
+                            </label>
+                            <label class="v2-toggle-row">
+                                <span>Show Notes Editor</span>
+                                <input type="checkbox" id="v2ToggleNotesCheck" checked>
+                            </label>
+                            <label class="v2-toggle-row">
+                                <span>Show Contextual AI Tutor</span>
+                                <input type="checkbox" id="v2ToggleTutorDockCheck">
+                            </label>
+                            <button type="button" class="v2-menu-option" id="v2SwapPanelsBtn">
+                                Swap Reader &amp; Notes Sides
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Export Menu (kept in Library & Workspaces) -->
+                <div class="v2-popover-anchor">
+                    <button
+                        type="button"
+                        class="v2-tool-btn"
+                        id="v2ToolbarExportBtn"
+                        data-tooltip="Export note or study material"
+                        aria-label="Export options"
+                        aria-expanded="false"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
+                    </button>
+
+                    <div class="v2-popover-menu" id="v2ExportMenu" hidden>
+                        <div class="v2-popover-title">Export Options</div>
+                        <button type="button" class="v2-menu-option" data-export-format="markdown">
+                            <span>Markdown (.md)</span>
+                            <small>Local file</small>
+                        </button>
+                        <button type="button" class="v2-menu-option" data-export-format="txt">
+                            <span>Plain Text (.txt)</span>
+                            <small>Local file</small>
+                        </button>
+                        <button type="button" class="v2-menu-option" data-export-format="json">
+                            <span>Flashcards &amp; Quiz (.json)</span>
+                            <small>Local file</small>
+                        </button>
+                        <button type="button" class="v2-menu-option" data-export-format="pdf-preview">
+                            <span>Formatted PDF (.pdf)</span>
+                            <small>Prototype preview</small>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Destination Views Container -->
+        <div class="v2-stage">
+
+            <!-- ===================================== -->
+            <!-- DESTINATION A: FILE EXPLORER LIBRARY  -->
+            <!-- ===================================== -->
+            <section class="v2-view is-active" id="v2ViewLibrary" aria-label="Study Library">
+                <div class="v2-library-header">
+                    <div class="v2-library-title-block">
+                        <h1>Documents, Notes &amp; Study Assets</h1>
+                        <p class="v2-section-sub">
+                            Organize PDFs, linked personal notes, and AI-generated revision assets in one searchable workspace.
+                        </p>
+                    </div>
+
+                    <div class="v2-library-right-controls">
+                        <div class="v2-inline-search">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+                            <input type="search" id="v2LibrarySearchInput" placeholder="Search documents..." aria-label="Search documents">
+                        </div>
+
+                        <!-- Icon-only Filter Menu -->
+                        <div class="v2-popover-anchor">
+                            <button
+                                type="button"
+                                class="v2-tool-btn v2-filter-icon-btn"
+                                id="v2FilterMenuBtn"
+                                data-tooltip="Filter"
+                                aria-label="Filter resources by type"
+                                aria-expanded="false"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                            </button>
+                            <div class="v2-popover-menu v2-filter-dropdown" id="v2FilterDropdown" hidden>
+                                <button type="button" class="v2-menu-option is-active" data-explorer-filter="all">All</button>
+                                <button type="button" class="v2-menu-option" data-explorer-filter="document">Documents</button>
+                                <button type="button" class="v2-menu-option" data-explorer-filter="note">Personal Notes</button>
+                                <button type="button" class="v2-menu-option" data-explorer-filter="ai_material">AI Study Materials</button>
+                            </div>
+                        </div>
+
+                        <!-- Icon-only Sort Menu -->
+                        <div class="v2-popover-anchor">
+                            <button
+                                type="button"
+                                class="v2-tool-btn v2-filter-icon-btn"
+                                id="v2SortMenuBtn"
+                                data-tooltip="Sort"
+                                aria-label="Sort library items"
+                                aria-expanded="false"
+                            >
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h13M3 12h9M3 18h5"/><path d="M18 8v10M15 15l3 3 3-3"/></svg>
+                            </button>
+                            <div class="v2-popover-menu v2-filter-dropdown" id="v2SortDropdown" hidden>
+                                <button type="button" class="v2-menu-option is-active" data-explorer-sort="name_asc">Name A–Z</button>
+                                <button type="button" class="v2-menu-option" data-explorer-sort="name_desc">Name Z–A</button>
+                                <button type="button" class="v2-menu-option" data-explorer-sort="modified_desc">Recently Modified</button>
+                                <button type="button" class="v2-menu-option" data-explorer-sort="modified_asc">Oldest Modified</button>
+                            </div>
+                        </div>
+
+                        <!-- Grid / List View Toggle -->
+                        <div class="v2-view-toggle" role="group" aria-label="Library view mode">
+                            <button type="button" class="v2-view-btn is-active" data-view-mode="icon" title="Grid View" aria-label="Grid View">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                            </button>
+                            <button type="button" class="v2-view-btn" data-view-mode="details" title="List View" aria-label="List View">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Nested-folder parent return bar (hidden at root) -->
+                <div class="v2-nested-nav" id="v2ExplorerPathRow" hidden>
+                    <button type="button" class="v2-parent-back-btn" id="v2ExplorerUpBtn" title="Return to parent folder">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                        <span id="v2ParentFolderLabel">Back</span>
+                    </button>
+                    <nav class="v2-explorer-breadcrumbs" id="v2ExplorerBreadcrumbs" aria-label="Folder path"></nav>
+                </div>
+
+                <!-- Unified Explorer Canvas (Folders first, then Files in one continuous grid) -->
+                <div class="v2-explorer-canvas" id="v2ExplorerCanvas" tabindex="0"></div>
+
+                <!-- Bottom-Right Compact Floating Import & Layout Controls -->
+                <div class="v2-library-floating-controls" aria-label="Library quick actions">
+                    <button
+                        type="button"
+                        class="v2-floating-icon-btn"
+                        id="v2LibraryFloatingUploadBtn"
+                        data-tooltip="Import / Upload Document"
+                        aria-label="Import or upload document"
+                    >
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+                    </button>
+
+                    <div class="v2-popover-anchor">
+                        <button
+                            type="button"
+                            class="v2-floating-icon-btn"
+                            id="v2LibraryFloatingLayoutBtn"
+                            data-tooltip="Workspace Layout"
+                            aria-label="Customize workspace layout"
+                            aria-expanded="false"
+                        >
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
+                        </button>
+
+                        <div class="v2-popover-menu v2-popover-up" id="v2LibraryLayoutMenu" hidden>
+                            <div class="v2-popover-title">Workspace Layout</div>
+                            <div class="v2-menu-stack">
+                                <button type="button" class="v2-menu-option is-active" data-layout-preset="split">Split (Reader + Notes)</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="wide-reader">Reader Priority (65 / 35)</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="wide-notes">Notes Priority (35 / 65)</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="focus-reader">Focus: PDF Reader</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="focus-notes">Focus: Notes Editor</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===================================== -->
+            <!-- DESTINATION B: STUDY WORKSPACE        -->
+            <!-- ===================================== -->
+            <section class="v2-view" id="v2ViewWorkspace" aria-label="Study Workspace">
+
+                <!-- Mobile segmented panel switch -->
+                <div class="v2-mobile-panel-tabs" id="v2MobileWorkspaceTabs">
+                    <button type="button" class="v2-mobile-tab is-active" data-mobile-pane="reader">PDF Reader</button>
+                    <button type="button" class="v2-mobile-tab" data-mobile-pane="notes">Personal Notes</button>
+                    <button type="button" class="v2-mobile-tab" data-mobile-pane="tutor">AI Tutor</button>
+                </div>
+
+                <div class="v2-workspace-grid" id="v2WorkspaceGrid" data-swapped="false">
+
+                    <!-- PDF Reader Panel -->
+                    <section class="v2-pane v2-reader-pane" id="v2ReaderPane" aria-label="PDF Reader">
+                        <div class="v2-pane-header">
+                            <div class="v2-pane-title-wrap">
+                                <span class="v2-pane-kicker">PDF READER</span>
+                                <strong class="v2-pane-doc-name" id="v2ReaderDocTitle">Deep Learning &amp; Optimization.pdf</strong>
+                            </div>
+
+                            <div class="v2-pane-controls">
+                                <button type="button" class="v2-mini-btn" id="v2ToggleThumbsBtn" title="Toggle page thumbnails">Pages</button>
+
+                                <div class="v2-stepper">
+                                    <button type="button" class="v2-mini-btn" id="v2PrevPageBtn" aria-label="Previous page">‹</button>
+                                    <span class="v2-page-indicator" id="v2PageIndicator">1 / 4</span>
+                                    <button type="button" class="v2-mini-btn" id="v2NextPageBtn" aria-label="Next page">›</button>
+                                </div>
+
+                                <div class="v2-stepper">
+                                    <button type="button" class="v2-mini-btn" id="v2ZoomOutBtn" aria-label="Zoom out">−</button>
+                                    <span class="v2-zoom-indicator" id="v2ZoomIndicator">100%</span>
+                                    <button type="button" class="v2-mini-btn" id="v2ZoomInBtn" aria-label="Zoom in">+</button>
+                                </div>
+
+                                <button type="button" class="v2-mini-btn" id="v2HighlightSelectionBtn" title="Highlight selected text or toggle highlight mode">
+                                    Highlight
+                                </button>
+                                <button type="button" class="v2-mini-btn" id="v2BookmarkPageBtn" title="Bookmark current page">
+                                    Bookmark
+                                </button>
+                                <button type="button" class="v2-mini-btn v2-collapse-btn" id="v2CollapseReaderBtn" title="Collapse PDF Reader">
+                                    Hide
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="v2-reader-body">
+                            <aside class="v2-thumbnails-rail" id="v2ThumbnailsRail"></aside>
+
+                            <div class="v2-pdf-viewport" id="v2PdfViewport">
+                                <div class="v2-pdf-hint-bar">
+                                    <span>Select any text in the page below to trigger contextual <strong>Ask AI</strong></span>
+                                    <button type="button" class="v2-link-mini" id="v2SimulateSelectReaderBtn">
+                                        Try selecting key concept
+                                    </button>
+                                </div>
+
+                                <article class="v2-pdf-page" id="v2PdfPageCanvas" tabindex="0"></article>
+
+                                <div class="v2-reader-annotations" id="v2ReaderAnnotations"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Resizable Splitter 1 -->
+                    <div
+                        class="v2-splitter"
+                        id="v2MainSplitter"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize PDF Reader and Notes Editor"
+                        tabindex="0"
+                    ></div>
+
+                    <!-- Personal Notes Editor Panel -->
+                    <section class="v2-pane v2-notes-pane" id="v2NotesPane" aria-label="Personal Notes Editor">
+                        <div class="v2-pane-header">
+                            <div class="v2-pane-title-wrap">
+                                <span class="v2-pane-kicker">PERSONAL NOTES</span>
+                                <input
+                                    type="text"
+                                    class="v2-note-title-input"
+                                    id="v2NoteTitleInput"
+                                    value="Optimization & Backpropagation Study Notes"
+                                    aria-label="Note title"
+                                >
+                            </div>
+
+                            <div class="v2-pane-controls">
+                                <span class="v2-linked-chip" id="v2LinkedDocChip">Linked: Deep Learning &amp; Optimization.pdf</span>
+                                <span class="v2-note-save-badge" id="v2NoteSaveIndicator">Saved locally</span>
+                                <button type="button" class="v2-mini-btn" id="v2OpenAiForDocBtn" title="Open AI Workspace for this document">AI Tools</button>
+                                <button type="button" class="v2-mini-btn v2-collapse-btn" id="v2CollapseNotesBtn" title="Collapse Notes Editor">Hide</button>
+                            </div>
+                        </div>
+
+                        <!-- Formatting Toolbar -->
+                        <div class="v2-editor-toolbar" role="toolbar" aria-label="Notes formatting tools">
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="h1" title="Heading 1">H1</button>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="h2" title="Heading 2">H2</button>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="p" title="Paragraph">P</button>
+                            <span class="v2-toolbar-sep"></span>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="bold" title="Bold"><strong>B</strong></button>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="italic" title="Italic"><em>I</em></button>
+                            <span class="v2-toolbar-sep"></span>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="insertUnorderedList" title="Bullet list">• List</button>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="insertOrderedList" title="Numbered list">1. List</button>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="blockquote" title="Callout quote">Quote</button>
+                            <button type="button" class="v2-fmt-btn" data-editor-cmd="insertTable" title="Insert table">Table</button>
+                            <span class="v2-toolbar-sep"></span>
+                            <button type="button" class="v2-fmt-btn" id="v2NoteUndoBtn" title="Undo">Undo</button>
+                            <button type="button" class="v2-fmt-btn" id="v2NoteRedoBtn" title="Redo">Redo</button>
+                        </div>
+
+                        <div class="v2-editor-scroll">
+                            <div
+                                class="v2-notes-editor"
+                                id="v2NotesEditor"
+                                contenteditable="true"
+                                spellcheck="true"
+                                aria-label="Rich text study notes editor"
+                            ></div>
+                        </div>
+                    </section>
+
+                    <!-- Resizable Splitter 2 (Contextual Tutor Dock) -->
+                    <div
+                        class="v2-splitter"
+                        id="v2TutorSplitter"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize AI Tutor panel"
+                        hidden
+                    ></div>
+
+                    <!-- Contextual AI Tutor Side Panel -->
+                    <aside class="v2-pane v2-tutor-dock" id="v2TutorDock" aria-label="Contextual AI Tutor" hidden>
+                        <div class="v2-pane-header">
+                            <div class="v2-pane-title-wrap">
+                                <span class="v2-pane-kicker">CONTEXTUAL AI TUTOR</span>
+                                <strong>Document Assistant (Simulated)</strong>
+                            </div>
+                            <div class="v2-pane-controls">
+                                <button type="button" class="v2-mini-btn" id="v2ExpandTutorFullBtn" title="Open in full AI Workspace">Full View</button>
+                                <button type="button" class="v2-mini-btn" id="v2CloseTutorDockBtn" title="Close AI Tutor panel">Close</button>
+                            </div>
+                        </div>
+
+                        <div class="v2-tutor-shell" id="v2DockTutorMount"></div>
+                    </aside>
+                </div>
+
+                <!-- Restore bar when a panel is collapsed -->
+                <div class="v2-collapsed-restore-bar" id="v2CollapsedRestoreBar" hidden></div>
+            </section>
+
+            <!-- ===================================== -->
+            <!-- DESTINATION C: AI WORKSPACE           -->
+            <!-- ===================================== -->
+            <section class="v2-view" id="v2ViewAi" aria-label="AI Workspace">
+                <div class="v2-ai-topbar">
+                    <div class="v2-ai-tabs" role="tablist" aria-label="AI Workspace modes">
+                        <button type="button" class="v2-ai-tab is-active" role="tab" aria-selected="true" data-v2-ai-tab="tutor">
+                            AI Tutor
+                        </button>
+                        <button type="button" class="v2-ai-tab" role="tab" aria-selected="false" data-v2-ai-tab="materials">
+                            AI Study Materials
+                        </button>
+                        <button type="button" class="v2-ai-tab" role="tab" aria-selected="false" data-v2-ai-tab="practice">
+                            Learn &amp; Practice
+                        </button>
+                    </div>
+
+                    <div class="v2-ai-doc-context">
+                        <span class="v2-context-label">Active Source:</span>
+                        <strong id="v2AiContextDocName">Deep Learning &amp; Optimization.pdf</strong>
+                        <span class="v2-simulated-badge">Simulated AI Preview</span>
+                    </div>
+                </div>
+
+                <!-- AI Mode 1: AI Tutor -->
+                <div class="v2-ai-mode-panel is-active" id="v2AiPanelTutor">
+                    <div class="v2-tutor-full-container">
+                        <div class="v2-tutor-full-header">
+                            <div>
+                                <p class="v2-section-kicker">CONVERSATIONAL TUTOR</p>
+                                <h2 id="v2TutorThreadTitle">Ask focused questions grounded in your material</h2>
+                            </div>
+                            <div class="v2-tutor-header-actions">
+                                <button type="button" class="v2-btn-secondary" id="v2ToggleFocusedChatBtn">Focused Chat View</button>
+                                <button type="button" class="v2-btn-secondary" id="v2ClearTutorChatBtn">Clear Thread</button>
+                            </div>
+                        </div>
+
+                        <div class="v2-tutor-shell" id="v2FullTutorMount"></div>
+                    </div>
+                </div>
+
+                <!-- AI Mode 2: AI Study Materials -->
+                <div class="v2-ai-mode-panel" id="v2AiPanelMaterials">
+                    <div class="v2-materials-layout">
+                        <aside class="v2-materials-controls">
+                            <p class="v2-section-kicker">GENERATOR SETTINGS</p>
+                            <h2>Study Material Studio</h2>
+
+                            <div class="v2-field-group">
+                                <label>Material Format</label>
+                                <div class="v2-material-type-list" id="v2MaterialTypeList">
+                                    <button type="button" class="v2-material-type-btn is-active" data-material-type="summary">
+                                        <strong>Executive Summary</strong>
+                                        <span>High-level synthesis &amp; structure</span>
+                                    </button>
+                                    <button type="button" class="v2-material-type-btn" data-material-type="detailed_notes">
+                                        <strong>Detailed Study Notes</strong>
+                                        <span>Concepts, equations &amp; comparisons</span>
+                                    </button>
+                                    <button type="button" class="v2-material-type-btn" data-material-type="topic_explanation">
+                                        <strong>Topic Explanation</strong>
+                                        <span>Deep dive on a core mechanism</span>
+                                    </button>
+                                    <button type="button" class="v2-material-type-btn" data-material-type="exam_prep">
+                                        <strong>Exam Preparation Material</strong>
+                                        <span>High-yield questions &amp; rubrics</span>
+                                    </button>
+                                    <button type="button" class="v2-material-type-btn" data-material-type="revision_sheet">
+                                        <strong>Quick Revision Sheet</strong>
+                                        <span>1-page formulas, terms &amp; pitfalls</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="v2-field-row">
+                                <div class="v2-field-group">
+                                    <label for="v2MaterialDepthSelect">Depth</label>
+                                    <select id="v2MaterialDepthSelect" class="v2-select">
+                                        <option value="balanced">Balanced</option>
+                                        <option value="concise">Concise</option>
+                                        <option value="comprehensive">Comprehensive</option>
+                                    </select>
+                                </div>
+                                <div class="v2-field-group">
+                                    <label for="v2MaterialScopeSelect">Scope</label>
+                                    <select id="v2MaterialScopeSelect" class="v2-select">
+                                        <option value="full">Full Document</option>
+                                        <option value="current_page">Current Reader Page</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <button type="button" class="v2-btn-accent v2-full-width" id="v2GenerateMaterialBtn">
+                                Generate Preview (Simulated)
+                            </button>
+                        </aside>
+
+                        <div class="v2-materials-preview-pane">
+                            <div class="v2-materials-preview-bar">
+                                <div>
+                                    <span class="v2-pane-kicker" id="v2MaterialPreviewKind">EXECUTIVE SUMMARY</span>
+                                    <h3 id="v2MaterialPreviewTitle">Preview Title</h3>
+                                </div>
+                                <div class="v2-materials-action-row">
+                                    <button type="button" class="v2-btn-secondary" id="v2EditMaterialBtn">Edit Preview</button>
+                                    <button type="button" class="v2-btn-secondary" id="v2SaveMaterialBtn">Save to Library</button>
+                                    <button type="button" class="v2-btn-accent" id="v2InsertMaterialNotesBtn">Insert into Notes</button>
+                                </div>
+                            </div>
+
+                            <div class="v2-material-preview-body" id="v2MaterialPreviewBody"></div>
+                            <textarea class="v2-material-raw-editor" id="v2MaterialRawEditor" hidden aria-label="Edit generated study material"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Mode 3: Learn & Practice -->
+                <div class="v2-ai-mode-panel" id="v2AiPanelPractice">
+                    <div class="v2-practice-header">
+                        <div class="v2-practice-subtabs" role="tablist" aria-label="Practice formats">
+                            <button type="button" class="v2-pill is-active" data-practice-mode="beginner">Beginner Mode</button>
+                            <button type="button" class="v2-pill" data-practice-mode="flashcards">Flashcards</button>
+                            <button type="button" class="v2-pill" data-practice-mode="quiz">MCQ Quiz</button>
+                            <button type="button" class="v2-pill" data-practice-mode="written">Short &amp; Long Answers</button>
+                        </div>
+
+                        <div class="v2-practice-filters">
+                            <select id="v2PracticeTopicSelect" class="v2-select" aria-label="Select topic">
+                                <option value="all">Topic: All Sections</option>
+                            </select>
+                            <select id="v2PracticeDifficultySelect" class="v2-select" aria-label="Select difficulty">
+                                <option value="all">Difficulty: Mixed</option>
+                                <option value="easy">Easy</option>
+                                <option value="medium">Medium</option>
+                                <option value="hard">Hard</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="v2-practice-content" id="v2PracticeContent"></div>
+                </div>
+            </section>
+        </div>
     </div>
 
-    <!-- FILTERS -->
-
-    <div class="notes-filters">
-
-        <button class="active-filter">
-            All Notes
-        </button>
-
-        <button>
-            Study Notes
-        </button>
-
-        <button>
-            Resume Reports
-        </button>
-
-        <button>
-            Summaries
-        </button>
-
+    <!-- Contextual Ask AI Floating Popover -->
+    <div class="v2-selection-popover" id="v2SelectionPopover" hidden role="dialog" aria-label="Contextual Ask AI actions">
+        <button type="button" class="v2-sel-primary" data-sel-action="ask">Ask AI</button>
+        <button type="button" class="v2-sel-action" data-sel-action="explain">Explain</button>
+        <button type="button" class="v2-sel-action" data-sel-action="summarize">Summarize</button>
+        <button type="button" class="v2-sel-action" data-sel-action="simplify">Simplify</button>
+        <button type="button" class="v2-sel-action" data-sel-action="examples">Examples</button>
     </div>
 
-    <!-- NOTES GRID -->
+    <!-- Right-Click / Contextual Action Menu (Shared for Explorer items, Explorer canvas, & Previous Chats) -->
+    <div class="v2-context-menu" id="v2ContextMenu" hidden role="menu"></div>
 
-    <div class="notes-grid">
-
-        <!-- NOTE CARD 1 -->
-
-        <div class="note-card">
-
-            <div class="note-top">
-
-                <span class="note-type">
-                    STUDY NOTE
-                </span>
-
-                <span class="note-time">
-                    2h ago
-                </span>
-
+    <!-- Global Search Modal -->
+    <div class="v2-modal-backdrop" id="v2SearchModalBackdrop" hidden>
+        <div class="v2-modal" role="dialog" aria-modal="true" aria-label="Search CareerMind Study V2">
+            <div class="v2-modal-search-row">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+                <input type="search" id="v2GlobalSearchInput" placeholder="Search folders, documents, personal notes, or AI materials...">
+                <button type="button" class="v2-mini-btn" id="v2CloseSearchModalBtn">Esc</button>
             </div>
-
-            <h3>
-                Neural Networks Summary
-            </h3>
-
-            <p>
-
-                Generated concise explanation of neural networks,
-                backpropagation, and gradient descent concepts.
-
-            </p>
-
-            <div class="note-footer">
-
-                <span>
-                    DeepLearning.pdf
-                </span>
-
-            </div>
-
+            <div class="v2-modal-results" id="v2GlobalSearchResults"></div>
         </div>
-
-        <!-- NOTE CARD 2 -->
-
-        <div class="note-card">
-
-            <div class="note-top">
-
-                <span class="note-type">
-                    RESUME REPORT
-                </span>
-
-                <span class="note-time">
-                    Yesterday
-                </span>
-
-            </div>
-
-            <h3>
-                ML Engineer Match Analysis
-            </h3>
-
-            <p>
-
-                Resume comparison generated with semantic
-                skill matching and optimization suggestions.
-
-            </p>
-
-            <div class="note-footer">
-
-                <span>
-                    Resume_Report.pdf
-                </span>
-
-            </div>
-
-        </div>
-
-        <!-- NOTE CARD 3 -->
-
-        <div class="note-card">
-
-            <div class="note-top">
-
-                <span class="note-type">
-                    SUMMARY
-                </span>
-
-                <span class="note-time">
-                    3 days ago
-                </span>
-
-            </div>
-
-            <h3>
-                Computer Networks Revision
-            </h3>
-
-            <p>
-
-                Structured revision notes generated for
-                routing protocols and congestion control.
-
-            </p>
-
-            <div class="note-footer">
-
-                <span>
-                    CN_Revision.pdf
-                </span>
-
-            </div>
-
-        </div>
-
     </div>
 
-</section>
+    <!-- Prototype Upload Modal -->
+    <div class="v2-modal-backdrop" id="v2UploadModalBackdrop" hidden>
+        <div class="v2-modal v2-upload-modal" role="dialog" aria-modal="true" aria-label="Add document to prototype library">
+            <div class="v2-modal-head">
+                <div>
+                    <h3>Add Document to Library</h3>
+                    <p class="v2-modal-note">Local browser prototype only — does not upload files to the backend.</p>
+                </div>
+                <button type="button" class="v2-mini-btn" id="v2CloseUploadModalBtn">Close</button>
+            </div>
+            <div class="v2-upload-dropzone" id="v2PrototypeDropzone">
+                <input type="file" id="v2PrototypeFileInput" accept=".pdf,.txt,.md" hidden>
+                <strong>Choose a local PDF or text file</strong>
+                <span>Or create a sample academic unit below</span>
+            </div>
+            <div class="v2-field-group">
+                <label for="v2UploadFolderSelect">Target Folder</label>
+                <select id="v2UploadFolderSelect" class="v2-select"></select>
+            </div>
+            <div class="v2-modal-actions">
+                <button type="button" class="v2-btn-secondary" id="v2AddSampleDocBtn">Add Sample Paper</button>
+                <button type="button" class="v2-btn-accent" id="v2PickLocalFileBtn">Select File from Computer</button>
+            </div>
+        </div>
+    </div>
 
+    <!-- Interactive Dialog Modal (New Folder / Rename / Move to Folder / Delete Confirm) -->
+    <div class="v2-modal-backdrop" id="v2DialogModalBackdrop" hidden>
+        <div class="v2-modal v2-upload-modal" role="dialog" aria-modal="true" aria-labelledby="v2DialogTitle">
+            <div class="v2-modal-head">
+                <h3 id="v2DialogTitle">Action</h3>
+                <button type="button" class="v2-mini-btn" id="v2DialogCancelBtn">Cancel</button>
+            </div>
+            <div id="v2DialogBody"></div>
+            <div class="v2-modal-actions">
+                <button type="button" class="v2-btn-secondary" id="v2DialogCancelFooterBtn">Cancel</button>
+                <button type="button" class="v2-btn-accent" id="v2DialogConfirmBtn">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Feedback -->
+    <div class="v2-toast" id="v2Toast" role="status" aria-live="polite" hidden></div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', path='js/pages/study_v2.js') }}?v=5"></script>
 {% endblock %}
