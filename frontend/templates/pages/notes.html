@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', path='css/pages/study_v2.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', path='css/pages/study_v2.css') }}?v=7">
 {% endblock %}
 
 {% block content %}
@@ -78,43 +78,33 @@
             <div class="v2-toolbar-left" id="v2ToolbarWorkspaceContext">
                 <div class="v2-breadcrumb">
                     <span class="v2-crumb-dest" id="v2CrumbDestination">Study Workspace</span>
-                    <span class="v2-crumb-sep">/</span>
-                    <span class="v2-crumb-doc" id="v2CrumbDocument">Deep Learning &amp; Optimization.pdf</span>
+                    <span class="v2-crumb-sep" id="v2CrumbSep" hidden>/</span>
+                    <span class="v2-crumb-doc" id="v2CrumbDocument" hidden></span>
                 </div>
             </div>
 
             <div class="v2-toolbar-actions">
-                <!-- Workspace-only editing actions (hidden in Library view) -->
                 <div class="v2-toolbar-workspace-tools" id="v2ToolbarWorkspaceTools">
-                    <button
-                        type="button"
-                        class="v2-tool-btn"
-                        id="v2ToolbarSearchBtn"
-                        data-tooltip="Search Library & Notes (Ctrl+K)"
-                        aria-label="Search documents, notes, and materials"
-                    >
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-                    </button>
-
                     <div class="v2-save-group">
+                        <span class="v2-save-pill" id="v2GlobalSaveStatus" hidden aria-live="polite"></span>
                         <button
                             type="button"
-                            class="v2-tool-btn"
+                            class="v2-tool-btn v2-save-btn"
                             id="v2ToolbarSaveBtn"
-                            data-tooltip="Save workspace locally (Prototype)"
-                            aria-label="Save workspace locally"
+                            data-tooltip="Save workspace (Ctrl+S)"
+                            aria-label="Save workspace changes"
                         >
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>
+                            <span class="v2-unsaved-dot" id="v2UnsavedDot" hidden aria-hidden="true"></span>
                         </button>
-                        <span class="v2-save-pill is-saved" id="v2GlobalSaveStatus">Saved locally</span>
                     </div>
 
                     <button
                         type="button"
                         class="v2-tool-btn"
                         id="v2ToolbarUndoBtn"
-                        data-tooltip="Undo note edit (Ctrl+Z)"
-                        aria-label="Undo note edit"
+                        data-tooltip="Undo (Ctrl+Z)"
+                        aria-label="Undo active editor change"
                         disabled
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
@@ -124,94 +114,39 @@
                         type="button"
                         class="v2-tool-btn"
                         id="v2ToolbarRedoBtn"
-                        data-tooltip="Redo note edit (Ctrl+Y)"
-                        aria-label="Redo note edit"
+                        data-tooltip="Redo (Ctrl+Y / Ctrl+Shift+Z)"
+                        aria-label="Redo active editor change"
                         disabled
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>
                     </button>
-                </div>
 
-                <!-- Workspace Layout Customization (kept in Library & Workspaces) -->
-                <div class="v2-popover-anchor">
                     <button
                         type="button"
                         class="v2-tool-btn"
-                        id="v2ToolbarLayoutBtn"
-                        data-tooltip="Customize workspace layout"
-                        aria-label="Customize workspace layout"
-                        aria-expanded="false"
+                        id="v2ToolbarThemeBtn"
+                        data-tooltip="Switch to Day Mode"
+                        aria-label="Toggle Day or Night reading appearance"
                     >
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 4v16"/></svg>
+                        <svg class="v2-icon-sun" id="v2ThemeIconSun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                        <svg class="v2-icon-moon" id="v2ThemeIconMoon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
                     </button>
-
-                    <div class="v2-popover-menu" id="v2LayoutMenu" hidden>
-                        <div class="v2-popover-title">Workspace Layout</div>
-
-                        <div class="v2-popover-section">
-                            <span class="v2-popover-label">Preset Mode</span>
-                            <div class="v2-menu-stack">
-                                <button type="button" class="v2-menu-option is-active" data-layout-preset="split">Split (Reader + Notes)</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="wide-reader">Reader Priority (65 / 35)</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="wide-notes">Notes Priority (35 / 65)</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="focus-reader">Focus: PDF Reader</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="focus-notes">Focus: Notes Editor</button>
-                            </div>
-                        </div>
-
-                        <div class="v2-popover-section">
-                            <span class="v2-popover-label">Panels &amp; Arrangement</span>
-                            <label class="v2-toggle-row">
-                                <span>Show PDF Reader</span>
-                                <input type="checkbox" id="v2ToggleReaderCheck" checked>
-                            </label>
-                            <label class="v2-toggle-row">
-                                <span>Show Notes Editor</span>
-                                <input type="checkbox" id="v2ToggleNotesCheck" checked>
-                            </label>
-                            <label class="v2-toggle-row">
-                                <span>Show Contextual AI Tutor</span>
-                                <input type="checkbox" id="v2ToggleTutorDockCheck">
-                            </label>
-                            <button type="button" class="v2-menu-option" id="v2SwapPanelsBtn">
-                                Swap Reader &amp; Notes Sides
-                            </button>
-                        </div>
-                    </div>
                 </div>
 
-                <!-- Export Menu (kept in Library & Workspaces) -->
-                <div class="v2-popover-anchor">
+                <!-- Contextual Download / Export Menu -->
+                <div class="v2-popover-anchor" id="v2ExportPopoverAnchor">
                     <button
                         type="button"
                         class="v2-tool-btn"
                         id="v2ToolbarExportBtn"
-                        data-tooltip="Export note or study material"
-                        aria-label="Export options"
+                        data-tooltip="Download / Export"
+                        aria-label="Download or export options"
                         aria-expanded="false"
                     >
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
                     </button>
 
-                    <div class="v2-popover-menu" id="v2ExportMenu" hidden>
-                        <div class="v2-popover-title">Export Options</div>
-                        <button type="button" class="v2-menu-option" data-export-format="markdown">
-                            <span>Markdown (.md)</span>
-                            <small>Local file</small>
-                        </button>
-                        <button type="button" class="v2-menu-option" data-export-format="txt">
-                            <span>Plain Text (.txt)</span>
-                            <small>Local file</small>
-                        </button>
-                        <button type="button" class="v2-menu-option" data-export-format="json">
-                            <span>Flashcards &amp; Quiz (.json)</span>
-                            <small>Local file</small>
-                        </button>
-                        <button type="button" class="v2-menu-option" data-export-format="pdf-preview">
-                            <span>Formatted PDF (.pdf)</span>
-                            <small>Prototype preview</small>
-                        </button>
-                    </div>
+                    <div class="v2-popover-menu" id="v2ExportMenu" hidden></div>
                 </div>
             </div>
         </header>
@@ -328,11 +263,10 @@
                         <div class="v2-popover-menu v2-popover-up" id="v2LibraryLayoutMenu" hidden>
                             <div class="v2-popover-title">Workspace Layout</div>
                             <div class="v2-menu-stack">
-                                <button type="button" class="v2-menu-option is-active" data-layout-preset="split">Split (Reader + Notes)</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="wide-reader">Reader Priority (65 / 35)</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="wide-notes">Notes Priority (35 / 65)</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="focus-reader">Focus: PDF Reader</button>
-                                <button type="button" class="v2-menu-option" data-layout-preset="focus-notes">Focus: Notes Editor</button>
+                                <button type="button" class="v2-menu-option is-active" data-layout-preset="pdf-only">PDF Only</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="split">PDF + Personal Notes (55 / 45)</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="notes-only">Personal Notes Only</button>
+                                <button type="button" class="v2-menu-option" data-layout-preset="focused-reading">Focused Reading</button>
                             </div>
                         </div>
                     </div>
@@ -342,160 +276,583 @@
             <!-- ===================================== -->
             <!-- DESTINATION B: STUDY WORKSPACE        -->
             <!-- ===================================== -->
-            <section class="v2-view" id="v2ViewWorkspace" aria-label="Study Workspace">
+            <section class="v2-view" id="v2ViewWorkspace" aria-label="Study Workspace" data-appearance="night">
 
-                <!-- Mobile segmented panel switch -->
-                <div class="v2-mobile-panel-tabs" id="v2MobileWorkspaceTabs">
-                    <button type="button" class="v2-mobile-tab is-active" data-mobile-pane="reader">PDF Reader</button>
-                    <button type="button" class="v2-mobile-tab" data-mobile-pane="notes">Personal Notes</button>
-                    <button type="button" class="v2-mobile-tab" data-mobile-pane="tutor">AI Tutor</button>
+                <!-- Compact In-Workspace Find Bar (Ctrl+F) -->
+                <div class="v2-find-bar" id="v2FindBar" hidden role="search" aria-label="Find in active PDF and personal notes">
+                    <div class="v2-find-input-wrap">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+                        <input type="search" id="v2FindInput" placeholder="Find in PDF &amp; notes..." aria-label="Search text in PDF or notes">
+                    </div>
+                    <div class="v2-find-scope" role="group" aria-label="Search scope">
+                        <button type="button" class="v2-find-scope-btn is-active" data-find-scope="all">All</button>
+                        <button type="button" class="v2-find-scope-btn" data-find-scope="pdf">PDF</button>
+                        <button type="button" class="v2-find-scope-btn" data-find-scope="notes">Notes</button>
+                    </div>
+                    <span class="v2-find-count" id="v2FindCount">0 / 0</span>
+                    <button type="button" class="v2-icon-btn-sm" id="v2FindPrevBtn" title="Previous match" aria-label="Previous match">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg>
+                    </button>
+                    <button type="button" class="v2-icon-btn-sm" id="v2FindNextBtn" title="Next match" aria-label="Next match">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                    </button>
+                    <button type="button" class="v2-icon-btn-sm" id="v2FindCloseBtn" title="Close Find (Esc)" aria-label="Close Find">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                    </button>
                 </div>
 
-                <div class="v2-workspace-grid" id="v2WorkspaceGrid" data-swapped="false">
-
-                    <!-- PDF Reader Panel -->
-                    <section class="v2-pane v2-reader-pane" id="v2ReaderPane" aria-label="PDF Reader">
-                        <div class="v2-pane-header">
-                            <div class="v2-pane-title-wrap">
-                                <span class="v2-pane-kicker">PDF READER</span>
-                                <strong class="v2-pane-doc-name" id="v2ReaderDocTitle">Deep Learning &amp; Optimization.pdf</strong>
-                            </div>
-
-                            <div class="v2-pane-controls">
-                                <button type="button" class="v2-mini-btn" id="v2ToggleThumbsBtn" title="Toggle page thumbnails">Pages</button>
-
-                                <div class="v2-stepper">
-                                    <button type="button" class="v2-mini-btn" id="v2PrevPageBtn" aria-label="Previous page">‹</button>
-                                    <span class="v2-page-indicator" id="v2PageIndicator">1 / 4</span>
-                                    <button type="button" class="v2-mini-btn" id="v2NextPageBtn" aria-label="Next page">›</button>
-                                </div>
-
-                                <div class="v2-stepper">
-                                    <button type="button" class="v2-mini-btn" id="v2ZoomOutBtn" aria-label="Zoom out">−</button>
-                                    <span class="v2-zoom-indicator" id="v2ZoomIndicator">100%</span>
-                                    <button type="button" class="v2-mini-btn" id="v2ZoomInBtn" aria-label="Zoom in">+</button>
-                                </div>
-
-                                <button type="button" class="v2-mini-btn" id="v2HighlightSelectionBtn" title="Highlight selected text or toggle highlight mode">
-                                    Highlight
-                                </button>
-                                <button type="button" class="v2-mini-btn" id="v2BookmarkPageBtn" title="Bookmark current page">
-                                    Bookmark
-                                </button>
-                                <button type="button" class="v2-mini-btn v2-collapse-btn" id="v2CollapseReaderBtn" title="Collapse PDF Reader">
-                                    Hide
-                                </button>
+                <!-- STATE A: EMPTY WORKSPACE -->
+                <div class="v2-workspace-empty" id="v2WorkspaceEmpty">
+                    <div class="v2-resume-banner" id="v2ResumeBanner" hidden>
+                        <div class="v2-resume-copy">
+                            <span class="v2-resume-dot" aria-hidden="true"></span>
+                            <div>
+                                <strong id="v2ResumeTitle">Resume your previous session</strong>
+                                <span id="v2ResumeMeta">Saved within the last 24 hours</span>
                             </div>
                         </div>
+                        <div class="v2-resume-actions">
+                            <button type="button" class="v2-btn-accent v2-compact-btn" id="v2ResumeSessionBtn">Resume</button>
+                            <button type="button" class="v2-btn-secondary v2-compact-btn" id="v2DismissResumeBtn">Start Fresh</button>
+                        </div>
+                    </div>
 
-                        <div class="v2-reader-body">
-                            <aside class="v2-thumbnails-rail" id="v2ThumbnailsRail"></aside>
+                    <div class="v2-resume-banner v2-recovery-banner" id="v2DraftRecoveryBanner" hidden>
+                        <div class="v2-resume-copy">
+                            <span class="v2-resume-dot is-warn" aria-hidden="true"></span>
+                            <div>
+                                <strong>Unsaved recovery draft found</strong>
+                                <span id="v2DraftRecoveryMeta">From an interrupted session — not yet manually saved</span>
+                            </div>
+                        </div>
+                        <div class="v2-resume-actions">
+                            <button type="button" class="v2-btn-accent v2-compact-btn" id="v2RecoverDraftBtn">Recover Draft</button>
+                            <button type="button" class="v2-btn-secondary v2-compact-btn" id="v2DiscardDraftBtn">Discard</button>
+                        </div>
+                    </div>
 
-                            <div class="v2-pdf-viewport" id="v2PdfViewport">
-                                <div class="v2-pdf-hint-bar">
-                                    <span>Select any text in the page below to trigger contextual <strong>Ask AI</strong></span>
-                                    <button type="button" class="v2-link-mini" id="v2SimulateSelectReaderBtn">
-                                        Try selecting key concept
+                    <div class="v2-empty-dropzone" id="v2WorkspaceEmptyDropzone">
+                        <input type="file" id="v2DirectPdfInput" accept=".pdf,.txt,.md" hidden>
+                        <div class="v2-empty-illustration" aria-hidden="true">
+                            <svg viewBox="0 0 80 80" fill="none">
+                                <rect x="14" y="10" width="38" height="52" rx="6" stroke="currentColor" stroke-width="2" opacity="0.55"/>
+                                <rect x="26" y="18" width="40" height="52" rx="6" fill="#15191B" stroke="#39B982" stroke-width="2"/>
+                                <path d="M35 32h22M35 40h22M35 48h14" stroke="#F2F3F0" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+                                <circle cx="56" cy="56" r="10" fill="#15191B" stroke="#39B982" stroke-width="2"/>
+                                <path d="M56 52v8M52 56h8" stroke="#39B982" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
+                        </div>
+                        <h2>Start studying</h2>
+                        <p>Upload a document or open something from your Library to begin studying.</p>
+                        <div class="v2-empty-actions">
+                            <button type="button" class="v2-btn-accent" id="v2EmptyUploadBtn">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
+                                <span>Upload PDF</span>
+                            </button>
+                            <button type="button" class="v2-btn-secondary" id="v2EmptyLibraryBtn">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                <span>Open Library</span>
+                            </button>
+                        </div>
+                        <span class="v2-empty-drop-hint">Or drag and drop a PDF file anywhere here</span>
+                    </div>
+                </div>
+
+                <!-- STATE B / C: ACTIVE READING & WRITING WORKSPACE -->
+                <div class="v2-workspace-active" id="v2WorkspaceActive" hidden>
+
+                    <!-- Mobile / Tablet segmented panel switch -->
+                    <div class="v2-mobile-panel-tabs" id="v2MobileWorkspaceTabs">
+                        <button type="button" class="v2-mobile-tab is-active" data-mobile-pane="reader">PDF Reader</button>
+                        <button type="button" class="v2-mobile-tab" data-mobile-pane="ai">AI Tutor</button>
+                        <button type="button" class="v2-mobile-tab" data-mobile-pane="notes">Personal Notes</button>
+                    </div>
+
+                    <div class="v2-workspace-grid" id="v2WorkspaceGrid" data-has-notes="false" data-has-ai="false">
+
+                        <!-- LEFT COLUMN: PDF Reader (Top/Left) + Contextual AI Tutor (Bottom in Notes mode, Right in Reader-only mode) -->
+                        <div class="v2-left-column" id="v2LeftColumn">
+
+                            <!-- PDF Reader Panel -->
+                            <section class="v2-pane v2-reader-pane" id="v2ReaderPane" aria-label="PDF Reader">
+
+                                <!-- PDF Header (Notes button only, no 3-dot menu) -->
+                                <div class="v2-reader-header">
+                                    <div class="v2-reader-doc-info">
+                                        <svg class="v2-reader-doc-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+                                        <strong class="v2-pane-doc-name" id="v2ReaderDocTitle">Document.pdf</strong>
+                                        <span class="v2-doc-source-badge" id="v2ReaderDocBadge" hidden></span>
+                                    </div>
+
+                                    <div class="v2-reader-header-actions">
+                                        <button
+                                            type="button"
+                                            class="v2-icon-btn-sm v2-reader-open-notes-cta"
+                                            id="v2ReaderToggleNotesBtn"
+                                            data-tooltip="Open Personal Notes alongside PDF"
+                                            aria-label="Toggle Personal Notes"
+                                        >
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg>
+                                            <span>Notes</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Compact Icon-Based PDF Toolbar -->
+                                <div class="v2-reader-toolbar" role="toolbar" aria-label="PDF Reader tools">
+                                    <!-- Group 1: Vertical Page Navigation -->
+                                    <div class="v2-rt-group">
+                                        <button type="button" class="v2-icon-btn-sm" id="v2ToggleThumbsBtn" data-tooltip="Pages sidebar" aria-label="Toggle Pages sidebar" aria-pressed="true">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+                                        </button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2PrevPageBtn" data-tooltip="Previous page (↑)" aria-label="Previous page">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 15l-6-6-6 6"/></svg>
+                                        </button>
+                                        <div class="v2-page-jump-wrap" title="Jump to page">
+                                            <input type="number" id="v2PageJumpInput" class="v2-page-jump-input" min="1" value="1" aria-label="Current page number">
+                                            <span class="v2-page-total">/ <span id="v2TotalPagesLabel">1</span></span>
+                                        </div>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2NextPageBtn" data-tooltip="Next page (↓)" aria-label="Next page">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                                        </button>
+                                    </div>
+
+                                    <span class="v2-toolbar-sep"></span>
+
+                                    <!-- Group 2: Zoom -->
+                                    <div class="v2-rt-group">
+                                        <button type="button" class="v2-icon-btn-sm" id="v2ZoomOutBtn" data-tooltip="Zoom out" aria-label="Zoom out">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M21 21l-4.35-4.35"/></svg>
+                                        </button>
+                                        <select id="v2ZoomSelect" class="v2-zoom-select" aria-label="Zoom percentage" title="Zoom level">
+                                            <option value="75">75%</option>
+                                            <option value="90">90%</option>
+                                            <option value="100" selected>100%</option>
+                                            <option value="115">115%</option>
+                                            <option value="130">130%</option>
+                                            <option value="150">150%</option>
+                                        </select>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2ZoomInBtn" data-tooltip="Zoom in" aria-label="Zoom in">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M11 8v6M8 11h6M21 21l-4.35-4.35"/></svg>
+                                        </button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2FitWidthBtn" data-tooltip="Fit to width" aria-label="Fit PDF to width">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>
+                                        </button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2FitPageBtn" data-tooltip="Fit to page" aria-label="Fit PDF to page">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
+                                        </button>
+                                    </div>
+
+                                    <span class="v2-toolbar-sep"></span>
+
+                                    <!-- Group 3: Reading & Annotation Tools -->
+                                    <div class="v2-rt-group">
+                                        <button type="button" class="v2-icon-btn-sm" id="v2HighlightSelectionBtn" data-tooltip="Highlight selected text" aria-label="Highlight selected text">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                                        </button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2BookmarkPageBtn" data-tooltip="Bookmark page or passage" aria-label="Bookmark current page or selected passage">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                                        </button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2AddCommentBtn" data-tooltip="Add comment on page or selection" aria-label="Add annotation comment">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                        </button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2ReaderFindBtn" data-tooltip="Search within PDF (Ctrl+F)" aria-label="Search within PDF">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+                                        </button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2FullscreenReaderBtn" data-tooltip="Fullscreen reading" aria-label="Toggle fullscreen reading">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                                        </button>
+                                    </div>
+
+                                    <!-- Group 4: Annotations Drawer & Ask AI -->
+                                    <div class="v2-rt-group v2-rt-group-end">
+                                        <button type="button" class="v2-icon-btn-sm v2-ann-toggle-btn" id="v2ToggleAnnotationsBtn" data-tooltip="Highlights, Bookmarks &amp; Comments" aria-label="Toggle annotations sidebar" aria-expanded="false">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                                            <span class="v2-ann-badge" id="v2AnnotationsCountBadge" hidden>0</span>
+                                        </button>
+                                        <button type="button" class="v2-ask-ai-pill" id="v2ReaderAskAiBtn" data-tooltip="Ask AI about this document or selection">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2L12 3z"/></svg>
+                                            <span>Ask AI</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Comment placement hint banner -->
+                                <div class="v2-comment-place-bar" id="v2CommentPlaceBar" hidden>
+                                    <span>Click anywhere on a PDF page to anchor your comment</span>
+                                    <button type="button" class="v2-mini-btn" id="v2CancelCommentPlaceBtn">Cancel (Esc)</button>
+                                </div>
+
+                                <!-- Reader Body: Pages Sidebar + Continuous Viewport + Annotations Sidebar -->
+                                <div class="v2-reader-body" id="v2ReaderBody">
+
+                                    <!-- Pages Thumbnails Sidebar (Outline tab removed) -->
+                                    <aside class="v2-nav-rail" id="v2NavRail" aria-label="Pages sidebar">
+                                        <div class="v2-nav-rail-head">
+                                            <span>Pages</span>
+                                        </div>
+                                        <div class="v2-thumbnails-rail" id="v2ThumbnailsRail"></div>
+                                    </aside>
+
+                                    <!-- Continuous Vertical PDF Scrollable Viewport -->
+                                    <div class="v2-pdf-viewport" id="v2PdfViewport">
+                                        <div class="v2-pdf-stage" id="v2PdfStage"></div>
+                                    </div>
+
+                                    <!-- Annotations, Highlights & Bookmarks Sidebar -->
+                                    <aside class="v2-annotations-drawer" id="v2AnnotationsDrawer" hidden aria-label="Highlights, Bookmarks, and Comments">
+                                        <div class="v2-drawer-head">
+                                            <strong>Annotations</strong>
+                                            <button type="button" class="v2-icon-btn-sm" id="v2CloseAnnotationsBtn" title="Close Annotations (Esc)" aria-label="Close Annotations">
+                                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                            </button>
+                                        </div>
+                                        <div class="v2-ann-filters" role="tablist">
+                                            <button type="button" class="v2-ann-filter-btn is-active" data-ann-filter="all">All</button>
+                                            <button type="button" class="v2-ann-filter-btn" data-ann-filter="highlights">Highlights</button>
+                                            <button type="button" class="v2-ann-filter-btn" data-ann-filter="bookmarks">Bookmarks</button>
+                                            <button type="button" class="v2-ann-filter-btn" data-ann-filter="comments">Comments</button>
+                                        </div>
+                                        <div class="v2-annotations-list" id="v2AnnotationsList"></div>
+                                    </aside>
+                                </div>
+                            </section>
+
+                            <!-- Resizable Splitter between PDF Reader and Contextual AI Tutor -->
+                            <div
+                                class="v2-left-splitter"
+                                id="v2LeftColumnSplitter"
+                                role="separator"
+                                aria-label="Resize PDF Reader and AI Tutor"
+                                tabindex="0"
+                                hidden
+                            ></div>
+
+                            <!-- Contextual AI Tutor Panel (Right of PDF when Notes closed; Below PDF in Left Column when Notes open) -->
+                            <aside class="v2-contextual-ai-pane" id="v2ContextualAiPane" hidden aria-label="Contextual Ask AI">
+                                <div class="v2-contextual-ai-head">
+                                    <div class="v2-contextual-ai-title-wrap">
+                                        <span class="v2-contextual-ai-title">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2L12 3z"/></svg>
+                                            AI Tutor
+                                        </span>
+                                        <span class="v2-contextual-ai-source" id="v2ContextualAiSource">Page 1</span>
+                                    </div>
+                                    <div class="v2-contextual-ai-actions">
+                                        <button type="button" class="v2-mini-btn" id="v2ExpandTutorFullBtn" title="Continue this discussion in the full AI Workspace">Full Chat</button>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2CloseContextualAiBtn" title="Close AI panel (Esc)" aria-label="Close AI panel">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="v2-tutor-shell" id="v2DockTutorMount"></div>
+                            </aside>
+                        </div>
+
+                        <!-- Resizable Splitter between Left Column and Personal Notes -->
+                        <div
+                            class="v2-splitter"
+                            id="v2MainSplitter"
+                            role="separator"
+                            aria-orientation="vertical"
+                            aria-label="Resize PDF Workspace and Personal Notes"
+                            tabindex="0"
+                            hidden
+                        ></div>
+
+                        <!-- RIGHT COLUMN: Personal Notes Notebook Panel (Full Height) -->
+                        <section class="v2-pane v2-notes-pane" id="v2NotesPane" aria-label="Personal Notes" hidden>
+
+                            <!-- 6.1 Notebook Header (No duplicate save badge, no kicker, no AI Tools clutter) -->
+                            <div class="v2-notebook-header">
+                                <div class="v2-notebook-title-group">
+                                    <input
+                                        type="text"
+                                        class="v2-note-title-input"
+                                        id="v2NoteTitleInput"
+                                        value=""
+                                        placeholder="Untitled Note"
+                                        aria-label="Notebook title"
+                                    >
+                                    <button type="button" class="v2-notebook-doc-link" id="v2LinkedDocLink" title="Jump to linked document">
+                                        Standalone Note
                                     </button>
                                 </div>
 
-                                <article class="v2-pdf-page" id="v2PdfPageCanvas" tabindex="0"></article>
+                                <div class="v2-notebook-actions">
+                                    <div class="v2-popover-anchor">
+                                        <button
+                                            type="button"
+                                            class="v2-icon-btn-sm"
+                                            id="v2NoteSwitcherBtn"
+                                            data-tooltip="Switch or create note"
+                                            aria-label="Switch or create note"
+                                            aria-expanded="false"
+                                        >
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+                                        </button>
+                                        <div class="v2-popover-menu v2-note-switcher-menu" id="v2NoteSwitcherMenu" hidden></div>
+                                    </div>
 
-                                <div class="v2-reader-annotations" id="v2ReaderAnnotations"></div>
+                                    <div class="v2-popover-anchor">
+                                        <button
+                                            type="button"
+                                            class="v2-icon-btn-sm"
+                                            id="v2NotesMoreBtn"
+                                            data-tooltip="Notebook options"
+                                            aria-label="Notebook options"
+                                            aria-expanded="false"
+                                        >
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="19" r="1.5" fill="currentColor"/></svg>
+                                        </button>
+                                        <div class="v2-popover-menu" id="v2NotesMoreMenu" hidden>
+                                            <div class="v2-popover-title">Notebook</div>
+                                            <button type="button" class="v2-menu-option" id="v2NewLinkedNoteBtn">New Note for Active PDF</button>
+                                            <button type="button" class="v2-menu-option" id="v2NewStandaloneNoteBtn">New Standalone Note</button>
+                                            <button type="button" class="v2-menu-option" id="v2ToggleLinkNoteBtn">Link / Unlink Active PDF</button>
+                                            <div class="v2-menu-sep"></div>
+                                            <button type="button" class="v2-menu-option is-danger" id="v2DeleteCurrentNoteBtn">Delete Current Note</button>
+                                        </div>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        class="v2-icon-btn-sm v2-collapse-btn"
+                                        id="v2CollapseNotesBtn"
+                                        data-tooltip="Close Personal Notes"
+                                        aria-label="Close Personal Notes"
+                                    >
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
-                    </section>
 
-                    <!-- Resizable Splitter 1 -->
-                    <div
-                        class="v2-splitter"
-                        id="v2MainSplitter"
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label="Resize PDF Reader and Notes Editor"
-                        tabindex="0"
-                    ></div>
+                            <!-- 6.3 Compact Rich-Text Editor Toolbar -->
+                            <div class="v2-editor-toolbar" role="toolbar" aria-label="Notes formatting tools">
+                                <select id="v2FormatBlockSelect" class="v2-fmt-select" aria-label="Text style" title="Heading or paragraph style">
+                                    <option value="p">Paragraph</option>
+                                    <option value="h1">Heading 1</option>
+                                    <option value="h2">Heading 2</option>
+                                    <option value="h3">Heading 3</option>
+                                </select>
 
-                    <!-- Personal Notes Editor Panel -->
-                    <section class="v2-pane v2-notes-pane" id="v2NotesPane" aria-label="Personal Notes Editor">
-                        <div class="v2-pane-header">
-                            <div class="v2-pane-title-wrap">
-                                <span class="v2-pane-kicker">PERSONAL NOTES</span>
-                                <input
-                                    type="text"
-                                    class="v2-note-title-input"
-                                    id="v2NoteTitleInput"
-                                    value="Optimization & Backpropagation Study Notes"
-                                    aria-label="Note title"
-                                >
+                                <span class="v2-toolbar-sep"></span>
+
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><u>U</u></button>
+
+                                <span class="v2-toolbar-sep"></span>
+
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+                                </button>
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="insertOrderedList" title="Numbered list" aria-label="Numbered list">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M4 18h2M4 14h2l-2 4"/></svg>
+                                </button>
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="blockquote" title="Blockquote" aria-label="Blockquote">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1zM15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>
+                                </button>
+
+                                <span class="v2-toolbar-sep"></span>
+
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="insertTable" title="Insert table" aria-label="Insert table">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg>
+                                </button>
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="insertLink" title="Insert link" aria-label="Insert link">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                                </button>
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="insertImage" title="Insert image" aria-label="Insert image">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                                </button>
+                                <button type="button" class="v2-fmt-btn" data-editor-cmd="codeBlock" title="Code block" aria-label="Insert code block">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>
+                                </button>
+                                <button type="button" class="v2-fmt-btn v2-fmt-math" data-editor-cmd="insertMath" title="Insert mathematical equation" aria-label="Insert mathematical equation">
+                                    ∑
+                                </button>
+
+                                <span class="v2-toolbar-sep"></span>
+
+                                <button type="button" class="v2-fmt-btn" id="v2NoteUndoBtn" title="Undo (Ctrl+Z)" aria-label="Undo note edit">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+                                </button>
+                                <button type="button" class="v2-fmt-btn" id="v2NoteRedoBtn" title="Redo (Ctrl+Y)" aria-label="Redo note edit">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+                                </button>
+
+                                <span class="v2-toolbar-sep"></span>
+
+                                <!-- Page Style & Customization Popover -->
+                                <div class="v2-popover-anchor">
+                                    <button
+                                        type="button"
+                                        class="v2-fmt-btn v2-page-style-trigger"
+                                        id="v2PageStyleBtn"
+                                        title="Page Style &amp; Customization"
+                                        aria-label="Page style and customization"
+                                        aria-expanded="false"
+                                    >
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+                                        <span>Page</span>
+                                    </button>
+
+                                    <div class="v2-popover-menu v2-page-style-menu" id="v2PageStyleMenu" hidden>
+                                        <div class="v2-popover-title">Notebook Page Style</div>
+
+                                        <div class="v2-popover-section">
+                                            <span class="v2-popover-label">Writing Mode</span>
+                                            <div class="v2-seg-row" role="group" aria-label="Writing mode">
+                                                <button type="button" class="v2-seg-btn is-active" data-nb-mode="notebook">Notebook</button>
+                                                <button type="button" class="v2-seg-btn" data-nb-mode="document">Document</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="v2-popover-section" id="v2NbStyleOptionsWrap">
+                                            <span class="v2-popover-label">Page Style</span>
+                                            <div class="v2-style-grid">
+                                                <button type="button" class="v2-style-chip" data-nb-style="blank">Blank</button>
+                                                <button type="button" class="v2-style-chip is-active" data-nb-style="ruled">Ruled</button>
+                                                <button type="button" class="v2-style-chip" data-nb-style="dotted">Dotted</button>
+                                                <button type="button" class="v2-style-chip" data-nb-style="grid">Grid</button>
+                                                <button type="button" class="v2-style-chip" data-nb-style="cornell">Cornell</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="v2-popover-section">
+                                            <span class="v2-popover-label">Line Spacing</span>
+                                            <div class="v2-seg-row">
+                                                <button type="button" class="v2-seg-btn" data-nb-spacing="compact">Compact</button>
+                                                <button type="button" class="v2-seg-btn is-active" data-nb-spacing="normal">Normal</button>
+                                                <button type="button" class="v2-seg-btn" data-nb-spacing="wide">Wide</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="v2-popover-section">
+                                            <span class="v2-popover-label">Line Colour</span>
+                                            <div class="v2-color-row">
+                                                <button type="button" class="v2-line-swatch is-active" data-nb-linecolor="slate" title="Slate" aria-label="Slate lines"></button>
+                                                <button type="button" class="v2-line-swatch" data-nb-linecolor="green" title="Emerald" aria-label="Green lines"></button>
+                                                <button type="button" class="v2-line-swatch" data-nb-linecolor="blue" title="Classic Blue" aria-label="Blue lines"></button>
+                                                <button type="button" class="v2-line-swatch" data-nb-linecolor="sepia" title="Warm Sepia" aria-label="Sepia lines"></button>
+                                            </div>
+                                        </div>
+
+                                        <div class="v2-popover-section">
+                                            <label class="v2-toggle-row">
+                                                <span>Left Margin Line</span>
+                                                <input type="checkbox" id="v2NbMarginCheck" checked>
+                                            </label>
+                                        </div>
+
+                                        <div class="v2-popover-section">
+                                            <span class="v2-popover-label">Page Background</span>
+                                            <div class="v2-seg-row">
+                                                <button type="button" class="v2-seg-btn is-active" data-nb-bg="white">White</button>
+                                                <button type="button" class="v2-seg-btn" data-nb-bg="cream">Warm Cream</button>
+                                                <button type="button" class="v2-seg-btn" data-nb-bg="grey">Light Grey</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="v2-popover-section">
+                                            <span class="v2-popover-label">Page Size</span>
+                                            <div class="v2-seg-row">
+                                                <button type="button" class="v2-seg-btn is-active" data-nb-size="a4">A4</button>
+                                                <button type="button" class="v2-seg-btn" data-nb-size="letter">Letter</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Overflow formatting tools -->
+                                <div class="v2-popover-anchor v2-fmt-more-anchor">
+                                    <button type="button" class="v2-fmt-btn" id="v2EditorMoreBtn" title="More formatting" aria-label="More formatting options" aria-expanded="false">⋯</button>
+                                    <div class="v2-popover-menu" id="v2EditorMoreMenu" hidden>
+                                        <button type="button" class="v2-menu-option" data-editor-cmd="strikeThrough">Strikethrough</button>
+                                        <button type="button" class="v2-menu-option" data-editor-cmd="insertHorizontalRule">Horizontal Divider</button>
+                                        <button type="button" class="v2-menu-option" data-editor-cmd="removeFormat">Clear Formatting</button>
+                                    </div>
+                                </div>
                             </div>
 
-                            <div class="v2-pane-controls">
-                                <span class="v2-linked-chip" id="v2LinkedDocChip">Linked: Deep Learning &amp; Optimization.pdf</span>
-                                <span class="v2-note-save-badge" id="v2NoteSaveIndicator">Saved locally</span>
-                                <button type="button" class="v2-mini-btn" id="v2OpenAiForDocBtn" title="Open AI Workspace for this document">AI Tools</button>
-                                <button type="button" class="v2-mini-btn v2-collapse-btn" id="v2CollapseNotesBtn" title="Collapse Notes Editor">Hide</button>
+                            <!-- Hidden file input for inserting images into notes -->
+                            <input type="file" id="v2NoteImageInput" accept="image/*" hidden>
+
+                            <!-- Notebook Writing Surface (Day / Night + Multi-Page Continuation) -->
+                            <div class="v2-editor-scroll" id="v2EditorScroll">
+                                <div class="v2-notebook-sheet" id="v2NotebookSheet" data-nb-mode="notebook" data-nb-style="ruled" data-nb-spacing="normal" data-nb-linecolor="slate" data-nb-margin="true" data-nb-bg="white" data-nb-size="a4">
+                                    <!-- Visual Page Sheets Stack (for Notebook Pagination & Page Styling) -->
+                                    <div class="v2-notebook-pages-backdrop" id="v2NotebookPagesBackdrop" aria-hidden="true"></div>
+
+                                    <!-- Cornell Cue Column (shown only when Cornell style is active) -->
+                                    <aside class="v2-cornell-cue-col" id="v2CornellCueCol" hidden>
+                                        <div class="v2-cornell-label">Cues &amp; Questions</div>
+                                        <div
+                                            class="v2-cornell-cue-editor"
+                                            id="v2CornellCueEditor"
+                                            contenteditable="true"
+                                            spellcheck="true"
+                                            data-placeholder="Key terms, questions, prompts..."
+                                            aria-label="Cornell cue column"
+                                        ></div>
+                                    </aside>
+
+                                    <!-- Main Notes ContentEditable (Always intact across all styles) -->
+                                    <div class="v2-notebook-main-col">
+                                        <div class="v2-cornell-label v2-cornell-notes-label" id="v2CornellNotesLabel" hidden>Notes</div>
+                                        <div
+                                            class="v2-notes-editor"
+                                            id="v2NotesEditor"
+                                            contenteditable="true"
+                                            spellcheck="true"
+                                            data-placeholder="Begin writing structured study notes..."
+                                            aria-label="Rich text study notes editor"
+                                        ></div>
+                                    </div>
+
+                                    <!-- Cornell Summary Section (shown only when Cornell style is active) -->
+                                    <footer class="v2-cornell-summary-row" id="v2CornellSummaryRow" hidden>
+                                        <div class="v2-cornell-label">Summary</div>
+                                        <div
+                                            class="v2-cornell-summary-editor"
+                                            id="v2CornellSummaryEditor"
+                                            contenteditable="true"
+                                            spellcheck="true"
+                                            data-placeholder="Summarize the key takeaways from this page..."
+                                            aria-label="Cornell summary section"
+                                        ></div>
+                                    </footer>
+                                </div>
+
+                                <!-- 7.3 AI Result Preview Card (Never overwrites note text without approval) -->
+                                <div class="v2-notes-ai-preview" id="v2NotesAiPreviewCard" hidden role="region" aria-label="AI Writing Preview">
+                                    <div class="v2-notes-ai-preview-head">
+                                        <div>
+                                            <span class="v2-notes-ai-badge" id="v2NotesAiPreviewAction">AI Preview</span>
+                                            <small class="v2-notes-ai-sim-note">Simulated prototype preview — review before applying</small>
+                                        </div>
+                                        <button type="button" class="v2-icon-btn-sm" id="v2NotesAiDiscardBtn" title="Discard preview" aria-label="Discard preview">
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                                        </button>
+                                    </div>
+                                    <div class="v2-notes-ai-preview-body" id="v2NotesAiPreviewBody"></div>
+                                    <div class="v2-notes-ai-preview-actions">
+                                        <button type="button" class="v2-btn-accent v2-compact-btn" id="v2NotesAiReplaceBtn">Replace Selection</button>
+                                        <button type="button" class="v2-btn-secondary v2-compact-btn" id="v2NotesAiInsertBtn">Insert Below</button>
+                                        <button type="button" class="v2-btn-secondary v2-compact-btn" id="v2NotesAiCancelBtn">Discard</button>
+                                    </div>
+                                </div>
                             </div>
-                        </div>
+                        </section>
+                    </div>
 
-                        <!-- Formatting Toolbar -->
-                        <div class="v2-editor-toolbar" role="toolbar" aria-label="Notes formatting tools">
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="h1" title="Heading 1">H1</button>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="h2" title="Heading 2">H2</button>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="p" title="Paragraph">P</button>
-                            <span class="v2-toolbar-sep"></span>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="bold" title="Bold"><strong>B</strong></button>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="italic" title="Italic"><em>I</em></button>
-                            <span class="v2-toolbar-sep"></span>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="insertUnorderedList" title="Bullet list">• List</button>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="insertOrderedList" title="Numbered list">1. List</button>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="blockquote" title="Callout quote">Quote</button>
-                            <button type="button" class="v2-fmt-btn" data-editor-cmd="insertTable" title="Insert table">Table</button>
-                            <span class="v2-toolbar-sep"></span>
-                            <button type="button" class="v2-fmt-btn" id="v2NoteUndoBtn" title="Undo">Undo</button>
-                            <button type="button" class="v2-fmt-btn" id="v2NoteRedoBtn" title="Redo">Redo</button>
-                        </div>
-
-                        <div class="v2-editor-scroll">
-                            <div
-                                class="v2-notes-editor"
-                                id="v2NotesEditor"
-                                contenteditable="true"
-                                spellcheck="true"
-                                aria-label="Rich text study notes editor"
-                            ></div>
-                        </div>
-                    </section>
-
-                    <!-- Resizable Splitter 2 (Contextual Tutor Dock) -->
-                    <div
-                        class="v2-splitter"
-                        id="v2TutorSplitter"
-                        role="separator"
-                        aria-orientation="vertical"
-                        aria-label="Resize AI Tutor panel"
-                        hidden
-                    ></div>
-
-                    <!-- Contextual AI Tutor Side Panel -->
-                    <aside class="v2-pane v2-tutor-dock" id="v2TutorDock" aria-label="Contextual AI Tutor" hidden>
-                        <div class="v2-pane-header">
-                            <div class="v2-pane-title-wrap">
-                                <span class="v2-pane-kicker">CONTEXTUAL AI TUTOR</span>
-                                <strong>Document Assistant (Simulated)</strong>
-                            </div>
-                            <div class="v2-pane-controls">
-                                <button type="button" class="v2-mini-btn" id="v2ExpandTutorFullBtn" title="Open in full AI Workspace">Full View</button>
-                                <button type="button" class="v2-mini-btn" id="v2CloseTutorDockBtn" title="Close AI Tutor panel">Close</button>
-                            </div>
-                        </div>
-
-                        <div class="v2-tutor-shell" id="v2DockTutorMount"></div>
-                    </aside>
+                    <!-- Focused Reading Exit Pill -->
+                    <div class="v2-focused-exit-bar" id="v2FocusedExitBar" hidden>
+                        <span>Focused Reading</span>
+                        <button type="button" class="v2-mini-btn" id="v2ExitFocusedReadingBtn">Exit Focus (Esc)</button>
+                    </div>
                 </div>
-
-                <!-- Restore bar when a panel is collapsed -->
-                <div class="v2-collapsed-restore-bar" id="v2CollapsedRestoreBar" hidden></div>
             </section>
 
             <!-- ===================================== -->
@@ -644,13 +1001,32 @@
         </div>
     </div>
 
-    <!-- Contextual Ask AI Floating Popover -->
-    <div class="v2-selection-popover" id="v2SelectionPopover" hidden role="dialog" aria-label="Contextual Ask AI actions">
+    <!-- Contextual Ask AI Floating Popover (PDF Selection) -->
+    <div class="v2-selection-popover" id="v2SelectionPopover" hidden role="dialog" aria-label="PDF selection actions">
         <button type="button" class="v2-sel-primary" data-sel-action="ask">Ask AI</button>
         <button type="button" class="v2-sel-action" data-sel-action="explain">Explain</button>
         <button type="button" class="v2-sel-action" data-sel-action="summarize">Summarize</button>
         <button type="button" class="v2-sel-action" data-sel-action="simplify">Simplify</button>
         <button type="button" class="v2-sel-action" data-sel-action="examples">Examples</button>
+        <span class="v2-toolbar-sep"></span>
+        <button type="button" class="v2-sel-action" data-sel-action="copy" title="Copy selected text">Copy</button>
+        <div class="v2-sel-hl-swatches" role="group" aria-label="Highlight color">
+            <button type="button" class="v2-hl-swatch is-green" data-hl-color="green" title="Highlight green" aria-label="Highlight green"></button>
+            <button type="button" class="v2-hl-swatch is-amber" data-hl-color="amber" title="Highlight amber" aria-label="Highlight amber"></button>
+            <button type="button" class="v2-hl-swatch is-blue" data-hl-color="blue" title="Highlight blue" aria-label="Highlight blue"></button>
+            <button type="button" class="v2-hl-swatch is-rose" data-hl-color="rose" title="Highlight rose" aria-label="Highlight rose"></button>
+        </div>
+        <button type="button" class="v2-sel-action" data-sel-action="bookmark" title="Bookmark this passage">Bookmark</button>
+        <button type="button" class="v2-sel-action" data-sel-action="comment" title="Add annotation comment">Comment</button>
+    </div>
+
+    <!-- Contextual Notes Selection AI Popover -->
+    <div class="v2-selection-popover" id="v2NotesSelectionPopover" hidden role="dialog" aria-label="Notes selection AI actions">
+        <button type="button" class="v2-sel-primary" data-notes-ai="improve">Improve Writing</button>
+        <button type="button" class="v2-sel-action" data-notes-ai="explain">Explain</button>
+        <button type="button" class="v2-sel-action" data-notes-ai="simplify">Simplify</button>
+        <button type="button" class="v2-sel-action" data-notes-ai="expand">Expand</button>
+        <button type="button" class="v2-sel-action" data-notes-ai="summarize">Summarize</button>
     </div>
 
     <!-- Right-Click / Contextual Action Menu (Shared for Explorer items, Explorer canvas, & Previous Chats) -->
@@ -715,5 +1091,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{{ url_for('static', path='js/pages/study_v2.js') }}?v=5"></script>
+<script src="{{ url_for('static', path='js/pages/study_v2.js') }}?v=7"></script>
 {% endblock %}
